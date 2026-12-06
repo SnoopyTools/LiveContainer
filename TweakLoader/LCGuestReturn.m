@@ -219,7 +219,8 @@ static double LCGRDouble(NSString *key, double def) {
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
         window.hidden = YES;
         window.windowScene = nil;
-        if (weakSelf) weakSelf->_confirming = NO;
+        LCGuestReturnController *strongSelf = weakSelf;
+        if (strongSelf) strongSelf->_confirming = NO;
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Return" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         [weakSelf performReturn];
