@@ -1,144 +1,186 @@
-name: Xcode - Build
+# LiveContainer + SideStore — Enhanced Edition
+# Based on upstream LiveContainer .github/workflows/build.yml (commit 5e25b29).
+# Builds LiveContainer (with LiveProcess, extensions and TweakLoader), packages the
+# plain and the combined "+SideStore" IPA with upstream's build_github.sh, verifies
+# both, uploads them as artifacts and (optionally) publishes a GitHub Release.
+# No Apple ID, certificate or signing secret is used: the IPAs are unsigned/ad-hoc and
+# are signed on-device by SideStore / LiveContainer / other sideloading tools.
 
-on: 
+name: Build Enhanced IPA
+
+on:
   push:
+    branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
-    inputs: 
-      release__nightly:
-        description: Create a nightly release
+    inputs:
+      publish_release:
+        description: Publish the IPAs to a GitHub Release
         type: boolean
+        default: true
+      release_tag:
+        description: Release tag (default enhanced-<run number>)
+        type: string
         required: false
+      sidestore_ipa_url:
+        description: Optional pinned SideStore.ipa URL (default upstream nightly)
+        type: string
+        required: false
+      sidestore_ipa_sha256:
+        description: Optional expected SHA-256 of SideStore.ipa (build fails on mismatch)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    name: Build using xcodebuild command
-    runs-on: xcode-27
+    name: Build and package
+    runs-on: xcode-27            # GitHub-hosted Xcode 27 image (same label upstream uses)
+    timeout-minutes: 60
     env:
       scheme: LiveContainer
       archive_path: archive
-    outputs:
-      scheme: ${{ steps.scheme.outputs.scheme }}
-      archive_path: ${{ env.archive_path }}
-      artifact: ${{ env.scheme }}.ipa
-      artifact2: ${{ env.scheme }}+SideStore.ipa
+      SIDESTORE_IPA_URL: ${{ inputs.sidestore_ipa_url }}
+      SIDESTORE_IPA_SHA256: ${{ inputs.sidestore_ipa_sha256 }}
     steps:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '27.2'
-      - name: Checkout
+
+      - name: Checkout (with submodules)
         uses: actions/checkout@v6
         with:
           submodules: recursive
-      - name: Set Scheme
-        id: scheme
+
+      - name: Record toolchain and dependency versions
         run: |
-          if [ $scheme = default ]
-          then
-            scheme_list=$(xcodebuild -list -json | tr -d "\n")
-            scheme=$(echo $scheme_list | ruby -e "require 'json'; puts JSON.parse(STDIN.gets)['project']['targets'][0]")
-            echo Using default scheme: $scheme
-          else
-            echo Using configured scheme: $scheme
-          fi
-          echo "scheme=$scheme" >> $GITHUB_OUTPUT
-      - name: Set filetype_parameter
-        id: filetype_parameter
-        run: |
-          filetype_parameter=`ls -A | grep -i \\.xcworkspace\$ && echo workspace || echo project`
-          echo "filetype_parameter=$filetype_parameter" >> $GITHUB_OUTPUT
-      - name: Set file_to_build
-        id: file_to_build
-        run: |
-          file_to_build=`ls -A | grep -i \\.xcworkspace\$ || ls -A | grep -i \\.xcodeproj\$`
-          file_to_build=`echo $file_to_build | awk '{$1=$1;print}'`
-          echo "file_to_build=$file_to_build" >> $GITHUB_OUTPUT
+          {
+            echo "repository=${{ github.repository }}"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "upstream_base=LiveContainer/LiveContainer@5e25b29094b47cce3112de078d5cf63ac363bb8d"
+            echo "sidestore_branch_base=LiveContainer/SideStore@044bd72ad4eb270c3900bd04dc6f508d0ac474db (LiveContainerSupport / nightly)"
+            echo "xcode=$(xcodebuild -version | tr '\n' ' ')"
+            echo "sdk=$(xcrun --sdk iphoneos --show-sdk-version)"
+            git submodule status --recursive | sed 's/^/submodule=/'
+          } > build-info.txt
+          cat build-info.txt
+
+      - name: Resolve Swift packages
+        run: xcodebuild -resolvePackageDependencies -project LiveContainer.xcodeproj -scheme "$scheme"
+
       - name: Archive
-        env:
-          scheme: ${{ steps.scheme.outputs.scheme }}
-          filetype_parameter: ${{ steps.filetype_parameter.outputs.filetype_parameter }}
-          file_to_build: ${{ steps.file_to_build.outputs.file_to_build }}
-        run: xcodebuild archive -archivePath "$archive_path" -scheme "$scheme" -"$filetype_parameter" "$file_to_build" -sdk iphoneos -arch arm64 -configuration Release | xcpretty && exit ${PIPESTATUS[0]}
-      - name: Tar Build Artifact
-        run: tar -cvf "$archive_path.xcarchive.tar" "$archive_path.xcarchive"
-      - name: Upload a Build Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.archive_path }}.xcarchive.tar
-          path: ${{ env.archive_path }}.xcarchive.tar
-      - name: Create IPA
         run: |
-          sh .github/build_github.sh
+          set -o pipefail
+          xcodebuild archive -archivePath "$archive_path" -scheme "$scheme" -project LiveContainer.xcodeproj \
+            -sdk iphoneos -arch arm64 -configuration Release \
+            2>&1 | tee xcodebuild.log | xcpretty
+          # record resolved package versions
+          find ~/Library/Developer/Xcode/DerivedData -maxdepth 6 -name Package.resolved -path '*LiveContainer*' 2>/dev/null | head -1 | xargs -I{} cp {} Package.resolved || true
 
-      - name: Upload a Build Artifact
+      - name: Upload build log on failure
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.scheme }}.ipa
-          path: ${{ env.scheme }}.ipa
-      
-      - name: Upload LiveContainer+SideStore
+          name: xcodebuild-log
+          path: xcodebuild.log
+
+      - name: Package IPAs (upstream combined packaging)
+        run: sh .github/build_github.sh
+
+      - name: Verify IPA structure
+        run: |
+          bash .github/verify_ipa.sh "$scheme.ipa"
+          bash .github/verify_ipa.sh "$scheme+SideStore.ipa" --sidestore
+
+      - name: Rename and checksum
+        run: |
+          mkdir -p dist
+          cp "$scheme+SideStore.ipa" "dist/LiveContainer-Enhanced+SideStore.ipa"
+          cp "$scheme.ipa"           "dist/LiveContainer-Enhanced.ipa"
+          cp build-info.txt dist/
+          [ -f Package.resolved ] && cp Package.resolved dist/ || true
+          cd dist && shasum -a 256 *.ipa > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Upload LiveContainer-Enhanced+SideStore.ipa
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.scheme }}+SideStore.ipa
-          path: ${{ env.scheme }}+SideStore.ipa
+          name: LiveContainer-Enhanced+SideStore.ipa
+          path: dist/LiveContainer-Enhanced+SideStore.ipa
 
-  release__nightly:
-    name: Nightly Release
+      - name: Upload LiveContainer-Enhanced.ipa
+        uses: actions/upload-artifact@v7
+        with:
+          name: LiveContainer-Enhanced.ipa
+          path: dist/LiveContainer-Enhanced.ipa
+
+      - name: Upload build info
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-info
+          path: |
+            dist/build-info.txt
+            dist/SHA256SUMS.txt
+            dist/Package.resolved
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    # Publishes on version tags, on every push to main, or when requested manually.
+    if: >-
+      github.event_name != 'pull_request' &&
+      (startsWith(github.ref, 'refs/tags/v') ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish_release))
     permissions:
       contents: write
-    if: inputs.release__nightly || github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-latest
-    needs: [build]
-    concurrency:
-      group: release__nightly
-      cancel-in-progress: true
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v3
-      - name: Download a Build Artifact
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         with:
-          name: ${{ needs.build.outputs.artifact }}
-      - name: Download a Build Artifact2
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.build.outputs.artifact2 }}
-      - name: Get Commit Info
-        id: commit_info
+          path: dist
+          merge-multiple: true
+      - name: Work out tag
+        id: tag
         run: |
-          COMMIT_SHA=$(git rev-parse HEAD)
-          COMMIT_MSG=$(git log -1 --pretty=%s)
-          echo "COMMIT_SHA=$COMMIT_SHA" >> $GITHUB_ENV
-          echo "COMMIT_MSG=$COMMIT_MSG" >> $GITHUB_ENV
-      - name: Update AltStore source
-        id: update_source
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NIGHTLY_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
-          commit_sha: ${{ env.COMMIT_SHA }}
-          commit_msg: ${{ env.COMMIT_MSG }}
-        run: |
-          python .github/update_json.py
-      - name: Nightly Release
-        uses: andelf/nightly-release@5834076edc55cc05975561c9722043f072ac5c26
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with: 
-          body: |
-            **Commit:** [${{ github.sha }}](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
-            **Message:** ${{ github.event.head_commit.message }}
-            
-            This is a nightly release [created automatically with GitHub Actions workflow](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}).
-          files: |
-            ${{ needs.build.outputs.artifact }}
-            ${{ needs.build.outputs.artifact2 }}
-            .github/apps_nightly.json
-      - name: Update apps.json in Release 1.0
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "${{ inputs.release_tag }}" ]; then
+            echo "tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=enhanced-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: "1.0"
+          tag_name: ${{ steps.tag.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: LiveContainer Enhanced ${{ steps.tag.outputs.tag }}
+          prerelease: ${{ steps.tag.outputs.prerelease }}
+          body: |
+            LiveContainer + SideStore **Enhanced Edition** (folders + seamless app switching).
+
+            **Commit:** ${{ github.sha }}
+            Built by [workflow run ${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+
+            - `LiveContainer-Enhanced+SideStore.ipa` – combined build with integrated SideStore (install this one)
+            - `LiveContainer-Enhanced.ipa` – without SideStore
+            - `build-info.txt` – Xcode/SDK, upstream base commits, submodules and SideStore.ipa checksum
+
+            Unsigned: sign and install with SideStore or another sideloading tool. When updating an
+            existing LiveContainer install, keep the same bundle ID and choose **Keep App Extensions**.
+            Source code (AGPL-3.0): this repository at the commit above.
           files: |
-            .github/apps_ss_lc.json
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            dist/LiveContainer-Enhanced+SideStore.ipa
+            dist/LiveContainer-Enhanced.ipa
+            dist/build-info.txt
+            dist/SHA256SUMS.txt

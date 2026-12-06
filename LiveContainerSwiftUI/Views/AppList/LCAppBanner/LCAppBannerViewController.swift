@@ -195,6 +195,9 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
         )
         sectionChildren.append(addToHomeScreenMenu)
 
+        // Enhanced Edition: logical folders (hidden apps are excluded inside the builder)
+        sectionChildren.append(contentsOf: LCFolderMenus.uiMenuElements(for: model))
+
         sectionChildren.append(UIAction(
             title: "lc.tabView.settings".loc,
             image: UIImage(systemName: "gear")

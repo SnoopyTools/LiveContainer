@@ -158,6 +158,16 @@ struct LCSettingsView: View {
                         Text("lc.settings.multitaskDesc".loc)
                     }
                 }
+
+                Section {
+                    NavigationLink {
+                        LCAppSwitchingSettingsView()
+                    } label: {
+                        Text("Application Switching")
+                    }
+                } footer: {
+                    Text("Return to LiveContainer without force-closing it, switch between running apps, and organise apps into folders.")
+                }
                 
                 Section {
                     if JITEnabler == .SideJITServer || JITEnabler == .JITStreamerEBLegacy {

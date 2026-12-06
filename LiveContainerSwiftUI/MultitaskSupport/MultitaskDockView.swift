@@ -775,17 +775,21 @@ class AppInfoProvider {
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let keyWindow = windowScene.windows.first else { return }
         
-        keyWindow.gestureRecognizers?.removeAll { gesture in
-            return gesture is UITapGestureRecognizer || gesture is UIScreenEdgePanGestureRecognizer
+        // Enhanced Edition: only remove the dock's own recognizers so other window-level
+        // gestures (e.g. the app-switching gesture) are preserved.
+        for gesture in keyWindow.gestureRecognizers ?? [] where gesture.name == "LCDockEdgeGesture" {
+            keyWindow.removeGestureRecognizer(gesture)
         }
         
         if isDockHidden {
             let leftEdgeGesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleEdgeSwipe(_:)))
             leftEdgeGesture.edges = .left
+            leftEdgeGesture.name = "LCDockEdgeGesture"
             keyWindow.addGestureRecognizer(leftEdgeGesture)
             
             let rightEdgeGesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleEdgeSwipe(_:)))
             rightEdgeGesture.edges = .right
+            rightEdgeGesture.name = "LCDockEdgeGesture"
             keyWindow.addGestureRecognizer(rightEdgeGesture)
         }
     }

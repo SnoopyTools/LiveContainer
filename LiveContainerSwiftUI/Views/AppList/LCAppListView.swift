@@ -83,6 +83,14 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     
     @State private var isViewAppeared = false
     
+    // Enhanced Edition: folders, layout and app switching
+    @ObservedObject private var folderStore = LCFolderStore.shared
+    @State private var openFolderId: UUID?
+    @State private var editLayoutPresent = false
+    @AppStorage(LCFolderStore.layoutStyleKey, store: LCUtils.appGroupUserDefault) private var layoutStyle = LCAppLayoutStyle.list.rawValue
+    @AppStorage(LCSwitchKey.enabled, store: LCUtils.appGroupUserDefault) private var switchingEnabled = true
+    @AppStorage(LCSwitchKey.showSwitcher, store: LCUtils.appGroupUserDefault) private var showSwitcherButton = true
+    
     @ObservedObject var searchContext: SearchContext = SearchContext()
     var sortedApps: [LCAppModel] {
         return sharedAppSortManager.sortedApps
@@ -131,14 +139,33 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 })
                 .hidden()
                 
-                LazyVStack {
-                    ForEach(filteredApps, id: \.self) { app in
-                        LCAppBanner(appModel: app, delegate: self)
+                if layoutStyle == LCAppLayoutStyle.grid.rawValue {
+                    LCAppGridView(apps: filteredApps,
+                                  isSearching: !searchContext.debouncedQuery.isEmpty,
+                                  editing: false,
+                                  onSettings: openAppSettings,
+                                  onEditLayout: { editLayoutPresent = true },
+                                  openFolderId: $openFolderId)
+                    .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
+                } else {
+                    LazyVStack {
+                        ForEach(listEntries) { entry in
+                            switch entry {
+                            case .folder(let folder):
+                                LCFolderRow(folder: folder,
+                                            apps: folderStore.visibleApps(in: folder, from: sortedApps),
+                                            onOpen: { withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { openFolderId = folder.id } },
+                                            onEditLayout: { editLayoutPresent = true })
+                            case .app(let app, _):
+                                LCAppBanner(appModel: app, delegate: self)
+                            }
+                        }
+                        .transition(.scale)
                     }
-                    .transition(.scale)
+                    .padding()
+                    .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
+                    .animation(.easeInOut, value: folderStore.folders)
                 }
-                .padding()
-                .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
 
                 VStack {
                     if LCUtils.appGroupUserDefault.bool(forKey: "LCStrictHiding") {
@@ -252,6 +279,18 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 }
                 
                 ToolbarItem(placement: .topBarTrailing) {
+                    if switchingEnabled && showSwitcherButton {
+                        if #available(iOS 16.0, *) {
+                            Button {
+                                LCAppSwitchManager.shared.presentSwitcher()
+                            } label: {
+                                Label("Running Apps", systemImage: "square.stack")
+                            }
+                        }
+                    }
+                }
+                
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("lc.appList.openLink".loc, systemImage: "link", action: {
                         Task { await onOpenWebViewTapped() }
                     })
@@ -278,6 +317,25 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                             } label: {
                                 Label("lc.appList.sort.customManage".loc, systemImage: "slider.horizontal.3")
                             }
+                        }
+                        
+                        Divider()
+                        
+                        Picker("Layout", selection: $layoutStyle) {
+                            Label("List", systemImage: "list.bullet.rectangle").tag(LCAppLayoutStyle.list.rawValue)
+                            Label("Icons", systemImage: "square.grid.3x3").tag(LCAppLayoutStyle.grid.rawValue)
+                        }
+                        Button {
+                            editLayoutPresent = true
+                        } label: {
+                            Label("Edit Layout", systemImage: "square.grid.3x3.square")
+                        }
+                        Button {
+                            LCFolderPrompt.askName(title: "New Folder", confirm: "Create") { name in
+                                withAnimation { folderStore.createFolder(named: name) }
+                            }
+                        } label: {
+                            Label("New Folder", systemImage: "folder.badge.plus")
                         }
                     } label: {
                         Label("Sort by", systemImage: "line.3.horizontal.decrease.circle")
@@ -394,6 +452,19 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         }
         .sheet(isPresented: $customSortViewPresent) {
             LCCustomSortView()
+        }
+        .sheet(isPresented: $editLayoutPresent) {
+            LCEditLayoutView(apps: sortedApps, onSettings: openAppSettings)
+        }
+        .overlay {
+            if let folderId = openFolderId {
+                LCFolderOverlay(folderId: folderId,
+                                allVisibleApps: sortedApps,
+                                onSettings: openAppSettings,
+                                onClose: { withAnimation { openFolderId = nil } })
+                .transition(.opacity)
+                .zIndex(10)
+            }
         }
         .onAppear() {
             if !isViewAppeared {
@@ -1136,6 +1207,15 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     func installMdm(data: Data) {
         safariViewURL = URL(string:"data:application/x-apple-aspen-config;base64,\(data.base64EncodedString())")!
         safariViewOpened = true
+    }
+    
+    /// List-layout entries: folders first, then apps that are not in a folder.
+    var listEntries: [LCGridEntry] {
+        LCFolderLayoutResolver.entries(apps: filteredApps, folders: folderStore.folders, isSearching: !searchContext.debouncedQuery.isEmpty)
+    }
+    
+    func openAppSettings(_ model: LCAppModel) {
+        openNavigationView(view: AnyView(LCAppSettingsView(model: model)))
     }
     
     func openNavigationView(view: AnyView) {

@@ -39,10 +39,19 @@ mv ./tmp/SideStoreSupport.framework Payload/LiveContainer.app/Frameworks
 /usr/libexec/PlistBuddy -c "Add :PreferenceSpecifiers:3:Key string LCOpenSideStore" ./Payload/LiveContainer.app/Settings.bundle/Root.plist
 /usr/libexec/PlistBuddy -c "Add :PreferenceSpecifiers:3:DefaultValue bool false" ./Payload/LiveContainer.app/Settings.bundle/Root.plist
 
-# download SideStore
+# download SideStore (Enhanced Edition: URL/checksum can be pinned via env)
+SIDESTORE_IPA_URL="${SIDESTORE_IPA_URL:-https://github.com/LiveContainer/SideStore/releases/download/nightly/SideStore.ipa}"
 cd tmp
-wget https://github.com/LiveContainer/SideStore/releases/download/nightly/SideStore.ipa
-unzip SideStore.ipa
+wget -O SideStore.ipa "$SIDESTORE_IPA_URL"
+SIDESTORE_SHA=$(shasum -a 256 SideStore.ipa | awk '{print $1}')
+echo "SideStore.ipa sha256: $SIDESTORE_SHA ($SIDESTORE_IPA_URL)"
+echo "sidestore_ipa_url=$SIDESTORE_IPA_URL" >> ../build-info.txt
+echo "sidestore_ipa_sha256=$SIDESTORE_SHA" >> ../build-info.txt
+if [ -n "$SIDESTORE_IPA_SHA256" ] && [ "$SIDESTORE_IPA_SHA256" != "$SIDESTORE_SHA" ]; then
+  echo "::error::SideStore.ipa checksum mismatch (expected $SIDESTORE_IPA_SHA256)"
+  exit 1
+fi
+unzip -q SideStore.ipa
 cd ..
 
 # SideStore

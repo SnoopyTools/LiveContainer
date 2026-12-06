@@ -7,6 +7,8 @@ on:
 
 jobs:
   update-source:
+    # Enhanced Edition: upstream's AltStore source only applies to the official repository.
+    if: github.repository == 'LiveContainer/LiveContainer'
     runs-on: ubuntu-latest
 
     permissions:
