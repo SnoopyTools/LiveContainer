@@ -22,8 +22,8 @@ check "PlugIns/LaunchAppExtension.appex"          "[ -d '$APP/PlugIns/LaunchAppE
 check "PlugIns/ShareExtension.appex"              "[ -d '$APP/PlugIns/ShareExtension.appex' ]"
 # Enhanced Edition code is really in the binaries
 SWIFTUI_BIN="$APP/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI"
-check "folder + switching code in LiveContainerSwiftUI" "strings -a '$SWIFTUI_BIN' | grep -q 'LCAppSwitchManager' && strings -a '$SWIFTUI_BIN' | grep -q 'LCAppFolderLayout'"
-check "standard-mode return code in TweakLoader"        "strings -a '$APP/Frameworks/TweakLoader.dylib' | grep -q 'LCGuestReturnController'"
+check "folder + switching code in LiveContainerSwiftUI" "strings -a '$SWIFTUI_BIN' | grep -c 'LCAppSwitchManager' >/dev/null && strings -a '$SWIFTUI_BIN' | grep -c 'LCAppFolderLayout' >/dev/null"
+check "standard-mode return code in TweakLoader"        "strings -a '$APP/Frameworks/TweakLoader.dylib' | grep -c 'LCGuestReturnController' >/dev/null"
 
 if [ "$SIDESTORE" = "--sidestore" ]; then
   check "Frameworks/SideStoreSupport.framework"   "[ -d '$APP/Frameworks/SideStoreSupport.framework' ]"

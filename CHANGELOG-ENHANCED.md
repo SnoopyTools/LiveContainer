@@ -1,0 +1,59 @@
+# Changelog — Enhanced Edition
+
+## 1.0.0-enhanced (unreleased, first build): based on LiveContainer `5e25b29` and SideStore `044bd72`
+
+### Added
+- Logical app folders: create, rename, delete (apps return to the list) and move apps in, out and between folders.
+- Folder icons show miniature app icons, with the name below.
+- Folders open as a blurred overlay; tap outside to close.
+- Drag-and-drop in the Icons layout and in **Edit Layout**:
+  - drop an app on an app to make a folder
+  - drop an app on a folder to add it
+  - drop between icons to reorder
+  - reorder folders by dragging
+  - reorder or remove apps inside an open folder
+- **Icons** layout (home-screen style grid) alongside the upstream **List** layout. The setting is kept across restarts.
+- Long-press menus: Open Folder, Rename Folder, Move to Folder, Remove from Folder, Delete Folder, Edit Layout, Run / Multitask, Settings.
+- Folder persistence in app-group defaults (`LCAppFolderLayout`, schema 1), with automatic migration, corrupt-data backup, privacy purge for hidden apps, and stale-ID pruning in the primary LC only.
+- Settings → **Application Switching**:
+  - master switch
+  - default launch mode
+  - fullscreen
+  - keep previous apps running
+  - switcher button
+  - three-finger gesture (swipe up, swipe down or tap)
+  - floating Home button (size, opacity, fade when idle, draggable)
+  - standard-mode fallback with confirmation
+  - layout
+  - per-app overrides (launch mode, and disable gesture/button)
+- Running-app switcher: icon, name, data container, Active badge and real process status; switch to, close, close all, or open another app.
+- Return to the launcher from multitasking guests by gesture or button, without stopping them.
+- Gesture forwarding from LiveProcess guests to the launcher (Darwin notification).
+- Standard-mode fallback: the gesture or button restarts LiveContainer into the app list through upstream's relaunch path, so no manual force-close is needed.
+- CI: `xcode-27` hosted runner, IPA structure verification, SHA-256 sums, `build-info.txt` (Xcode/SDK, base commits, submodules, SideStore IPA checksum), and GitHub Release publishing.
+
+### Changed
+- `DecoratedAppSceneViewController`: when Fullscreen is on, windows start maximised with the window bar hidden. `closeWindow` and `maximizeWindow` are now public.
+- `MultitaskDockView`: the dock edge-gesture cleanup only removes the dock's own recognisers.
+- `build_github.sh`: the SideStore IPA URL and checksum can be pinned.
+- `update_source.yml`: only runs in `LiveContainer/LiveContainer`.
+
+### Unchanged
+- Integrated SideStore, Apple ID sign-in, certificates, signing and refresh, shortcuts and widgets, IPA install, JIT and JIT-less, LiveProcess, shared and private apps, containers, tweaks, hidden and locked apps, URL schemes, storage and backup, and every existing setting.
+
+### Files
+New:
+- `ENHANCED.md`, `CHANGELOG-ENHANCED.md`, `TESTING-REPORT.md`
+- `.github/verify_ipa.sh`
+- `LiveContainerSwiftUI/Folders/LCFolderStore.swift`, `LCFolderViews.swift`, `LCAppLauncher.swift`
+- `LiveContainerSwiftUI/AppSwitching/LCAppSwitchSettings.swift`, `LCAppSwitchManager.swift`, `LCAppSwitcherView.swift`, `LCAppSwitchingSettingsView.swift`
+- `TweakLoader/LCGuestReturn.m`
+
+Modified:
+- `.github/build_github.sh`
+- `.github/workflows/build.yml`, `.github/workflows/update_source.yml`
+- `LiveContainerSwiftUI/Views/AppList/LCAppListView.swift`
+- `LiveContainerSwiftUI/Views/AppList/LCAppBanner/LCAppBannerViewController.swift`
+- `LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift`
+- `LiveContainerSwiftUI/MultitaskSupport/DecoratedAppSceneViewController.h`, `DecoratedAppSceneViewController.m`
+- `LiveContainerSwiftUI/MultitaskSupport/MultitaskDockView.swift`
