@@ -30,6 +30,9 @@ Strata uses the same window-level three-finger gesture idea, which supports this
 
 ## Installing
 
+**SideStore / AltStore source:** `https://raw.githubusercontent.com/SnoopyTools/LiveContainer/main/apps_enhanced.json`
+Every release build adds itself to this source automatically. Builds are versioned `<upstream version>.<run number>` (for example `3.8.15.12`), so SideStore can tell when a newer build exists. The built-in SideStore also uses this source to check for LiveContainer updates.
+
 1. Download **`LiveContainer-Enhanced+SideStore.ipa`** from this repository's **Releases** page, or from the **Actions** run artifacts.
 2. Sign and install it the way you normally install LiveContainer: with SideStore, AltStore, or a sideloading tool you already use.
 3. **Updating an existing LiveContainer:** install over it with the **same bundle ID and signing identity**, and choose **Keep App Extensions**. Your guest apps, containers, tweaks and settings stay in the app group and aren't touched. Back up important guest data first, as you would for any update.

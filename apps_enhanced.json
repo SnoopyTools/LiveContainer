@@ -1,0 +1,96 @@
+{
+  "name": "LiveContainer Enhanced",
+  "identifier": "com.snoopytools.livecontainer.enhanced",
+  "subtitle": "LiveContainer + SideStore with folders and seamless app switching.",
+  "description": "Unofficial Enhanced Edition of LiveContainer + integrated SideStore. Source code (AGPL-3.0): https://github.com/SnoopyTools/LiveContainer",
+  "website": "https://github.com/SnoopyTools/LiveContainer",
+  "tintColor": "#0784FC",
+  "iconURL": "https://raw.githubusercontent.com/SnoopyTools/LiveContainer/main/screenshots/AppIcon1024.png",
+  "headerURL": "https://raw.githubusercontent.com/SnoopyTools/LiveContainer/main/screenshots/header.png",
+  "news": [],
+  "apps": [
+    {
+      "name": "LiveContainer Enhanced",
+      "bundleIdentifier": "com.kdt.livecontainer",
+      "developerName": "SnoopyTools (based on LiveContainer Team)",
+      "subtitle": "Run iOS apps without installing them — now with folders and app switching.",
+      "localizedDescription": "LiveContainer + built-in SideStore, Enhanced Edition: iOS-style app folders, return to LiveContainer with a three-finger swipe or floating Home button, switch between running apps without restarting them.",
+      "iconURL": "https://raw.githubusercontent.com/SnoopyTools/LiveContainer/main/screenshots/AppIcon1024.png",
+      "tintColor": "#0784FC",
+      "category": "utilities",
+      "screenshotURLs": [
+        "https://raw.githubusercontent.com/SnoopyTools/LiveContainer/main/screenshots/1.png"
+      ],
+      "beta": false,
+      "version": "3.8.15",
+      "versionDate": "2026-12-06T11:30:36Z",
+      "versionDescription": "Enhanced Edition build enhanced-6 (commit 89c64e4).\nAdds app folders, seamless app switching (three-finger gesture / floating Home button), a running-app switcher and fullscreen multitasking.\nRelease notes: https://github.com/SnoopyTools/LiveContainer/releases/tag/enhanced-6",
+      "downloadURL": "https://github.com/SnoopyTools/LiveContainer/releases/download/enhanced-6/LiveContainer-Enhanced+SideStore.ipa",
+      "size": 22228951,
+      "versions": [
+        {
+          "version": "3.8.15",
+          "buildVersion": "3.8.15",
+          "date": "2026-12-06T11:30:36Z",
+          "localizedDescription": "Enhanced Edition build enhanced-6 (commit 89c64e4).\nAdds app folders, seamless app switching (three-finger gesture / floating Home button), a running-app switcher and fullscreen multitasking.\nRelease notes: https://github.com/SnoopyTools/LiveContainer/releases/tag/enhanced-6",
+          "downloadURL": "https://github.com/SnoopyTools/LiveContainer/releases/download/enhanced-6/LiveContainer-Enhanced+SideStore.ipa",
+          "size": 22228951,
+          "sha256": "",
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "application-identifier",
+          "com.apple.security.application-groups",
+          "get-task-allow",
+          "keychain-access-groups",
+          "com.apple.developer.kernel.extended-virtual-addressing",
+          "com.apple.developer.kernel.increased-memory-limit",
+          "com.apple.developer.healthkit.background-delivery",
+          "com.apple.developer.healthkit",
+          "com.apple.developer.healthkit.access"
+        ],
+        "privacy": {
+          "LSRequiresIPhoneOS": "The guest app is requesting for this permission.",
+          "NFCReaderUsageDescription": "The guest app is requesting for this permission.",
+          "NSAppleMusicUsageDescription": "The guest app is requesting for this permission.",
+          "NSBluetoothAlwaysUsageDescription": "The guest app is requesting for this permission.",
+          "NSBluetoothPeripheralUsageDescription": "The guest app is requesting for this permission.",
+          "NSCalendarsFullAccessUsageDescription": "The guest app is requesting for this permission.",
+          "NSCalendarsWriteOnlyAccessUsageDescription": "The guest app is requesting for this permission.",
+          "NSCameraUsageDescription": "The guest app is requesting for this permission.",
+          "NSContactsUsageDescription": "The guest app is requesting for this permission.",
+          "NSFaceIDUsageDescription": "The guest app is requesting for this permission.",
+          "NSFallDetectionUsageDescription": "The guest app is requesting for this permission.",
+          "NSGKFriendListUsageDescription": "The guest app is requesting for this permission.",
+          "NSHealthClinicalHealthRecordsShareUsageDescription": "The guest app is requesting for this permission.",
+          "NSHealthRequiredReadAuthorizationTypeIdentifiers": "The guest app is requesting for this permission.",
+          "NSHomeKitUsageDescription": "The guest app is requesting for this permission.",
+          "NSIdentityUsageDescription": "The guest app is requesting for this permission.",
+          "NSLocalNetworkUsageDescription": "The guest app is requesting for this permission.",
+          "NSLocationDefaultAccuracyReduced": "The guest app is requesting for this permission.",
+          "NSLocationTemporaryUsageDescriptionDictionary": "The guest app is requesting for this permission.",
+          "NSLocationUsageDescription": "The guest app is requesting for this permission.",
+          "NSLocationWhenInUseUsageDescription": "The guest app is requesting for this permission.",
+          "NSMicrophoneUsageDescription": "The guest app is requesting for this permission.",
+          "NSMotionUsageDescription": "The guest app is requesting for this permission.",
+          "NSNearbyInteractionAllowOnceUsageDescription": "The guest app is requesting for this permission.",
+          "NSNearbyInteractionUsageDescription": "The guest app is requesting for this permission.",
+          "NSPhotoLibraryAddUsageDescription": "The guest app is requesting for this permission.",
+          "NSPhotoLibraryUsageDescription": "The guest app is requesting for this permission.",
+          "NSRemindersFullAccessUsageDescription": "The guest app is requesting for this permission.",
+          "NSSensorKitUsageDescription": "The guest app is requesting for this permission.",
+          "NSSiriUsageDescription": "The guest app is requesting for this permission.",
+          "NSSpeechRecognitionUsageDescription": "The guest app is requesting for this permission.",
+          "NSUserTrackingUsageDescription": "The guest app is requesting for this permission.",
+          "SBAppUsesLocalNotifications": "The guest app is requesting for this permission.",
+          "UIApplicationSceneManifest": "The guest app is requesting for this permission.",
+          "NSHealthUpdateUsageDescription": "The guest app is requesting for this permission.",
+          "NSHealthShareUsageDescription": "The guest app is requesting for this permission.",
+          "NSLocationAlwaysAndWhenInUseUsageDescription": "The guest app is requesting for this permission."
+        }
+      }
+    }
+  ]
+}

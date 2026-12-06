@@ -12,6 +12,7 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+    paths-ignore: [ 'apps_enhanced.json', '**.md' ]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -44,6 +45,8 @@ jobs:
     name: Build and package
     runs-on: xcode-27            # GitHub-hosted Xcode 27 image (same label upstream uses)
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       scheme: LiveContainer
       archive_path: archive
@@ -71,6 +74,17 @@ jobs:
             git submodule status --recursive | sed 's/^/submodule=/'
           } > build-info.txt
           cat build-info.txt
+
+      - name: Set Enhanced version (<upstream version>.<run number>)
+        id: version
+        run: |
+          BASE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' LiveContainer/Info.plist)
+          VER="$BASE.${{ github.run_number }}"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VER" LiveContainer/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VER" LiveContainer/Info.plist
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "app_version=$VER" >> build-info.txt
+          echo "Version: $VER"
 
       - name: Resolve Swift packages
         run: xcodebuild -resolvePackageDependencies -project LiveContainer.xcodeproj -scheme "$scheme"
@@ -191,3 +205,28 @@ jobs:
             dist/LiveContainer-Enhanced.ipa
             dist/build-info.txt
             dist/SHA256SUMS.txt
+
+      # Keep the SideStore/AltStore source (apps_enhanced.json) in sync with releases.
+      - name: Checkout main for source update
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          path: repo
+      - name: Update apps_enhanced.json
+        working-directory: repo
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+          IPA_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}/LiveContainer-Enhanced+SideStore.ipa
+        run: |
+          export IPA_SIZE=$(stat -c %s "../dist/LiveContainer-Enhanced+SideStore.ipa")
+          export IPA_SHA256=$(sha256sum "../dist/LiveContainer-Enhanced+SideStore.ipa" | cut -d' ' -f1)
+          python3 .github/update_enhanced_source.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps_enhanced.json
+          git commit -m "Source: LiveContainer Enhanced $VERSION ($TAG) [skip ci]" || exit 0
+          git pull --rebase origin main
+          git push origin HEAD:main
