@@ -84,6 +84,13 @@ jobs:
           # record resolved package versions
           find ~/Library/Developer/Xcode/DerivedData -maxdepth 6 -name Package.resolved -path '*LiveContainer*' 2>/dev/null | head -1 | xargs -I{} cp {} Package.resolved || true
 
+      - name: Show compiler errors
+        if: failure()
+        run: |
+          grep -nE "(error|fatal error): " xcodebuild.log | sort -u -t: -k2 | head -150 || true
+          echo "----- context -----"
+          grep -nE -B2 -A6 "(error|fatal error): " xcodebuild.log | head -400 || true
+
       - name: Upload build log on failure
         if: failure()
         uses: actions/upload-artifact@v7
