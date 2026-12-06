@@ -60,8 +60,8 @@ struct LCAppSwitchingSettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Over a running app the gesture returns to the app list; in the app list it opens the switcher. It never blocks the app's own touches.")
                     if let note = LCSwitchGesture(rawValue: gestureType)?.note { Text(note) }
-                    if UIAccessibility.isVoiceOverRunning || UIAccessibility.isZoomEnabled || UIAccessibility.isSwitchControlRunning {
-                        Text("Paused while VoiceOver, Zoom or Switch Control is on, because they use multi-finger gestures.")
+                    if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning {
+                        Text("Paused while VoiceOver or Switch Control is on, because they use multi-finger gestures.")
                             .foregroundStyle(.orange)
                     }
                 }

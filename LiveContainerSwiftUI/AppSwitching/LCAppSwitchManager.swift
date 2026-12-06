@@ -36,7 +36,7 @@ import Combine
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
-                                               name: UIAccessibility.zoomStatusDidChangeNotification, object: nil)
+                                               name: UIAccessibility.switchControlStatusDidChangeNotification, object: nil)
         let observer = UnsafeRawPointer(Unmanaged.passUnretained(self).toOpaque())
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), observer, { _, _, _, _, _ in
             DispatchQueue.main.async {
@@ -185,7 +185,7 @@ import Combine
 
     /// Accessibility features that use multi-finger gestures take priority.
     private var accessibilityConflict: Bool {
-        UIAccessibility.isVoiceOverRunning || UIAccessibility.isZoomEnabled || UIAccessibility.isSwitchControlRunning
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
     }
 
     private var frontmostOverlayDisabled: Bool {

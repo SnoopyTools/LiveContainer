@@ -70,7 +70,7 @@ static double LCGRDouble(NSString *key, double def) {
 }
 
 - (BOOL)accessibilityConflict {
-    return UIAccessibilityIsVoiceOverRunning() || UIAccessibilityIsZoomEnabled() || UIAccessibilityIsSwitchControlRunning();
+    return UIAccessibilityIsVoiceOverRunning() || UIAccessibilityIsSwitchControlRunning();
 }
 
 - (void)start {
