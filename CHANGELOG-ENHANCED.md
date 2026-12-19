@@ -1,5 +1,15 @@
 # Changelog — Enhanced Edition
 
+## Unreleased: Home Screen layout, delete in folders, wallpaper
+
+### Added
+- **Delete apps from folders and the icon grid.** Long-press an app tile and choose **Uninstall**, or tap **Edit** in a folder (or open **Edit Layout**) and tap the ⊖ badge on a wiggling icon. It uses the same confirmations as the main list, including the "also delete data?" prompt. Apps still running in a window can't be deleted until they're closed.
+- **Wallpaper.** Sort menu → **Wallpaper** → Choose / Change / Remove, plus an optional dim. The photo is resized and stored in Application Support (`LCEnhanced/Wallpaper.jpg`). Icon labels turn white with a shadow over the wallpaper, like iOS.
+
+### Changed
+- The **Icons** (Home Screen) layout is now the default: tap an icon to open the app. Existing installs switch to it once; **List** is still available in the sort menu.
+- The icon grid uses fixed columns like the iOS Home Screen: 4 on iPhone, 6 on iPad.
+
 ## 1.0.0-enhanced (unreleased, first build): based on LiveContainer `5e25b29` and SideStore `044bd72`
 
 ### Added

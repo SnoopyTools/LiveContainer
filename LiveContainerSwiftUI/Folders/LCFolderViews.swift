@@ -133,6 +133,7 @@ struct LCAppTile: View {
     var onEditLayout: () -> Void
     @ObservedObject private var store = LCFolderStore.shared
     @State private var wiggle = false
+    @Environment(\.lcOnWallpaper) private var onWallpaper
 
     var body: some View {
         VStack(spacing: 6) {
@@ -145,6 +146,21 @@ struct LCAppTile: View {
                             .accessibilityHidden(true)
                     }
                 }
+                .overlay(alignment: .topLeading) {
+                    // Enhanced Edition: iOS-style delete badge while icons wiggle.
+                    if editing && LCAppUninstaller.canUninstall(model) {
+                        Button {
+                            LCAppUninstaller.uninstall(model)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Color(UIColor.systemGray))
+                                .font(.system(size: 20))
+                        }
+                        .offset(x: -8, y: -8)
+                        .accessibilityLabel("Delete \(model.appInfo.displayName() ?? "app")")
+                    }
+                }
                 .rotationEffect(.degrees(editing ? (wiggle ? 1.5 : -1.5) : 0))
                 .animation(editing ? .easeInOut(duration: 0.13).repeatForever(autoreverses: true) : .default, value: wiggle)
                 .onAppear { wiggle = editing }
@@ -153,7 +169,7 @@ struct LCAppTile: View {
                 .font(.caption2)
                 .lineLimit(1)
                 .frame(width: iconSize + 16)
-                .foregroundStyle(.primary)
+                .modifier(LCTileLabelStyle(onWallpaper: onWallpaper))
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -200,6 +216,25 @@ struct LCAppTile: View {
         }
         Button { onEditLayout() } label: { Label("Edit Layout", systemImage: "square.grid.3x3") }
         Button { onSettings(model) } label: { Label("lc.tabView.settings".loc, systemImage: "gear") }
+        if LCAppUninstaller.canUninstall(model) {
+            Button(role: .destructive) { LCAppUninstaller.uninstall(model) } label: {
+                Label("lc.appBanner.uninstall".loc, systemImage: "trash")
+            }
+        }
+    }
+}
+
+/// Labels under icons: normal text colour, or white with a soft shadow over a wallpaper.
+struct LCTileLabelStyle: ViewModifier {
+    var onWallpaper: Bool
+    func body(content: Content) -> some View {
+        if onWallpaper {
+            content
+                .foregroundColor(.white)
+                .shadow(color: .black.opacity(0.6), radius: 2, y: 1)
+        } else {
+            content.foregroundStyle(.primary)
+        }
     }
 }
 
@@ -211,6 +246,7 @@ struct LCFolderTile: View {
     var onOpen: () -> Void
     var onEditLayout: () -> Void
     @ObservedObject private var store = LCFolderStore.shared
+    @Environment(\.lcOnWallpaper) private var onWallpaper
 
     var body: some View {
         VStack(spacing: 6) {
@@ -233,6 +269,7 @@ struct LCFolderTile: View {
                 .font(.caption2)
                 .lineLimit(1)
                 .frame(width: iconSize + 16)
+                .modifier(LCTileLabelStyle(onWallpaper: onWallpaper))
         }
         .contentShape(Rectangle())
         .onTapGesture { onOpen() }
@@ -426,7 +463,8 @@ struct LCAppGridView: View {
 
     var body: some View {
         let byId = appsById
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize.width, maximum: tileSize.width + 12), spacing: 14)], spacing: 18) {
+        // Enhanced Edition: fixed columns like the iOS Home Screen (4 on iPhone, 6 on iPad).
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: hSize == .regular ? 6 : 4), spacing: 22) {
             ForEach(entries) { entry in
                 tile(for: entry, byId: byId)
                     .scaleEffect(hovered == entry.id ? 1.12 : 1)
@@ -573,7 +611,7 @@ struct LCFolderOverlay: View {
                     }
                     .font(.callout.weight(.medium))
                     if editing {
-                        Text("Drag apps to reorder. Drag an app outside the folder to remove it.")
+                        Text("Tap \u{2296} to delete an app. Drag to reorder, or drag outside the folder to take it out.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

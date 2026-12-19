@@ -87,7 +87,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     @ObservedObject private var folderStore = LCFolderStore.shared
     @State private var openFolderId: UUID?
     @State private var editLayoutPresent = false
-    @AppStorage(LCFolderStore.layoutStyleKey, store: LCUtils.appGroupUserDefault) private var layoutStyle = LCAppLayoutStyle.list.rawValue
+    @AppStorage(LCFolderStore.layoutStyleKey, store: LCUtils.appGroupUserDefault) private var layoutStyle = LCAppLayoutStyle.grid.rawValue
+    @ObservedObject private var wallpaperStore = LCWallpaperStore.shared
     @AppStorage(LCSwitchKey.enabled, store: LCUtils.appGroupUserDefault) private var switchingEnabled = true
     @AppStorage(LCSwitchKey.showSwitcher, store: LCUtils.appGroupUserDefault) private var showSwitcherButton = true
     
@@ -146,6 +147,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                   onSettings: openAppSettings,
                                   onEditLayout: { editLayoutPresent = true },
                                   openFolderId: $openFolderId)
+                    .environment(\.lcOnWallpaper, wallpaperStore.hasWallpaper)
                     .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
                 } else {
                     LazyVStack {
@@ -230,6 +232,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 }
 
             }
+            // Enhanced Edition: optional Home Screen wallpaper behind the apps.
+            .background(LCWallpaperBackground())
             .navigationBarProgressBar(show:$installprogressVisible, progress: $installProgressPercentage)
             .coordinateSpace(name: "scroll")
             .onAppear {
@@ -330,6 +334,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                         } label: {
                             Label("Edit Layout", systemImage: "square.grid.3x3.square")
                         }
+                        LCWallpaperMenu()
                         Button {
                             LCFolderPrompt.askName(title: "New Folder", confirm: "Create") { name in
                                 withAnimation { folderStore.createFolder(named: name) }
@@ -452,6 +457,14 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         }
         .sheet(isPresented: $customSortViewPresent) {
             LCCustomSortView()
+        }
+        .onAppear {
+            // Enhanced Edition: switch existing installs to the Home Screen grid once.
+            let defaults = LCUtils.appGroupUserDefault
+            if !defaults.bool(forKey: "LCHomeGridDefaultApplied") {
+                defaults.set(true, forKey: "LCHomeGridDefaultApplied")
+                layoutStyle = LCAppLayoutStyle.grid.rawValue
+            }
         }
         .sheet(isPresented: $editLayoutPresent) {
             LCEditLayoutView(apps: sortedApps, onSettings: openAppSettings)
