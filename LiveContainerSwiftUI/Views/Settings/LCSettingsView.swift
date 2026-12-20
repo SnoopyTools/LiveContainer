@@ -159,6 +159,17 @@ struct LCSettingsView: View {
                     }
                 }
 
+                // Enhanced Edition: options moved here from the app list's top bar.
+                Section {
+                    NavigationLink {
+                        LCHomeScreenSettingsView()
+                    } label: {
+                        Text("Home Screen")
+                    }
+                } footer: {
+                    Text("Layout, sort order, folders and wallpaper for the Apps tab.")
+                }
+
                 Section {
                     NavigationLink {
                         LCAppSwitchingSettingsView()

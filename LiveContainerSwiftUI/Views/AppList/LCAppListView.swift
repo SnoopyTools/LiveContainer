@@ -129,46 +129,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         _installOptions = State(initialValue: [])
     }
     
-    var body: some View {
-        NavigationView {
-            ScrollView {
-                NavigationLink(
-                    destination: navigateTo,
-                    isActive: $isNavigationActive,
-                    label: {
-                        EmptyView()
-                })
-                .hidden()
-                
-                if layoutStyle == LCAppLayoutStyle.grid.rawValue {
-                    LCAppGridView(apps: filteredApps,
-                                  isSearching: !searchContext.debouncedQuery.isEmpty,
-                                  editing: false,
-                                  onSettings: openAppSettings,
-                                  onEditLayout: { editLayoutPresent = true },
-                                  openFolderId: $openFolderId)
-                    .environment(\.lcOnWallpaper, wallpaperStore.hasWallpaper)
-                    .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
-                } else {
-                    LazyVStack {
-                        ForEach(listEntries) { entry in
-                            switch entry {
-                            case .folder(let folder):
-                                LCFolderRow(folder: folder,
-                                            apps: folderStore.visibleApps(in: folder, from: sortedApps),
-                                            onOpen: { withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { openFolderId = folder.id } },
-                                            onEditLayout: { editLayoutPresent = true })
-                            case .app(let app, _):
-                                LCAppBanner(appModel: app, delegate: self)
-                            }
-                        }
-                        .transition(.scale)
-                    }
-                    .padding()
-                    .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
-                    .animation(.easeInOut, value: folderStore.folders)
-                }
-
+    // Enhanced Edition: hidden apps, app counter (triple-tap to unlock) – shared by both layouts.
+    @ViewBuilder var hiddenAppsSection: some View {
                 VStack {
                     if LCUtils.appGroupUserDefault.bool(forKey: "LCStrictHiding") {
                         if sharedModel.isHiddenAppUnlocked {
@@ -226,6 +188,96 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                             Task { await authenticateUser() }
                         }
                 }.animation(searchContext.isTyping ? nil : .easeInOut, value: LCUtils.appGroupUserDefault.bool(forKey: "LCStrictHiding"))
+    }
+
+    private var isHomeLayout: Bool { layoutStyle == LCAppLayoutStyle.grid.rawValue }
+
+    private var showsHiddenPage: Bool {
+        sharedModel.hiddenApps.count > 0 || LCUtils.appGroupUserDefault.bool(forKey: "LCStrictHiding")
+    }
+
+    // Enhanced Edition: iOS-style paged Home Screen (no navigation bar).
+    private var homeScreen: some View {
+        ZStack {
+            NavigationLink(destination: navigateTo, isActive: $isNavigationActive, label: { EmptyView() })
+                .hidden()
+            LCHomeScreenView(
+                apps: sortedApps,
+                searchContext: searchContext,
+                showAddTile: sharedModel.multiLCStatus != 2,
+                isInstalling: installprogressVisible,
+                onInstallFromFile: { choosingIPA = true },
+                onInstallFromURL: { Task { await startInstallFromUrl() } },
+                onOpenLink: { Task { await onOpenWebViewTapped() } },
+                onOpenSideStore: UserDefaults.sideStoreExist() ? { LCUtils.openSideStore(delegate: self) } : nil,
+                onHelp: { helpPresent = true },
+                onSettings: openAppSettings,
+                onEditLayout: { editLayoutPresent = true },
+                openFolderId: $openFolderId,
+                showExtraPage: showsHiddenPage
+            ) {
+                VStack {
+                    hiddenAppsSection
+                    if sharedModel.multiLCStatus == 2 {
+                        Text("lc.appList.manageInPrimaryTip".loc).foregroundStyle(.gray).padding()
+                    }
+                }
+            }
+        }
+        .navigationBarHidden(true)
+        .onAppear {
+            if !didAppear {
+                onAppear()
+            }
+        }
+    }
+
+    var body: some View {
+        NavigationView {
+            Group {
+            if isHomeLayout {
+                homeScreen
+            } else {
+            ScrollView {
+                NavigationLink(
+                    destination: navigateTo,
+                    isActive: $isNavigationActive,
+                    label: {
+                        EmptyView()
+                })
+                .hidden()
+                
+                if layoutStyle == LCAppLayoutStyle.grid.rawValue {
+                    LCAppGridView(apps: filteredApps,
+                                  isSearching: !searchContext.debouncedQuery.isEmpty,
+                                  editing: false,
+                                  onSettings: openAppSettings,
+                                  onEditLayout: { editLayoutPresent = true },
+                                  openFolderId: $openFolderId)
+                    .environment(\.lcOnWallpaper, wallpaperStore.hasWallpaper)
+                    .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
+                } else {
+                    LazyVStack {
+                        ForEach(listEntries) { entry in
+                            switch entry {
+                            case .folder(let folder):
+                                LCFolderRow(folder: folder,
+                                            apps: folderStore.visibleApps(in: folder, from: sortedApps),
+                                            onOpen: { withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { openFolderId = folder.id } },
+                                            onEditLayout: { editLayoutPresent = true })
+                            case .app(let app, _):
+                                LCAppBanner(appModel: app, delegate: self)
+                            }
+                        }
+                        .transition(.scale)
+                    }
+                    .padding()
+                    .animation(searchContext.isTyping ? nil : .easeInOut, value: filteredApps)
+                    .animation(.easeInOut, value: folderStore.folders)
+                }
+
+                hiddenAppsSection
+
 
                 if sharedModel.multiLCStatus == 2 {
                     Text("lc.appList.manageInPrimaryTip".loc).foregroundStyle(.gray).padding()
@@ -283,69 +335,13 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 }
                 
                 ToolbarItem(placement: .topBarTrailing) {
-                    if switchingEnabled && showSwitcherButton {
-                        if #available(iOS 16.0, *) {
-                            Button {
-                                LCAppSwitchManager.shared.presentSwitcher()
-                            } label: {
-                                Label("Running Apps", systemImage: "square.stack")
-                            }
-                        }
-                    }
-                }
-                
-                ToolbarItem(placement: .topBarTrailing) {
                     Button("lc.appList.openLink".loc, systemImage: "link", action: {
                         Task { await onOpenWebViewTapped() }
                     })
                 }
                 
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Sort by", selection: $sharedAppSortManager.appSortType) {
-                            ForEach(AppSortType.allCases, id: \.self) { sortType in
-                                Label(sortType.displayName, systemImage: sortType.systemImage)
-                                    .tag(sortType)
-                            }
-                        }
-                        .onChange(of: sharedAppSortManager.appSortType) { newValue in
-                            if sharedAppSortManager.appSortType == .custom {
-                                customSortViewPresent = true
-                            }
-                        }
-                        if sharedAppSortManager.appSortType == .custom {
-                            Divider()
-                            
-                            Button {
-                                customSortViewPresent = true
-                            } label: {
-                                Label("lc.appList.sort.customManage".loc, systemImage: "slider.horizontal.3")
-                            }
-                        }
-                        
-                        Divider()
-                        
-                        Picker("Layout", selection: $layoutStyle) {
-                            Label("List", systemImage: "list.bullet.rectangle").tag(LCAppLayoutStyle.list.rawValue)
-                            Label("Icons", systemImage: "square.grid.3x3").tag(LCAppLayoutStyle.grid.rawValue)
-                        }
-                        Button {
-                            editLayoutPresent = true
-                        } label: {
-                            Label("Edit Layout", systemImage: "square.grid.3x3.square")
-                        }
-                        LCWallpaperMenu()
-                        Button {
-                            LCFolderPrompt.askName(title: "New Folder", confirm: "Create") { name in
-                                withAnimation { folderStore.createFolder(named: name) }
-                            }
-                        } label: {
-                            Label("New Folder", systemImage: "folder.badge.plus")
-                        }
-                    } label: {
-                        Label("Sort by", systemImage: "line.3.horizontal.decrease.circle")
-                    }
-                }
+            }
+            }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
@@ -515,7 +511,14 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 Task { await installFromUrl(urlStr: installUrl.absoluteString) }
             }
         }
-        .searchable(text: $searchContext.query)
+        .modifier { content in
+            // Enhanced Edition: the Home Screen has its own pull-down search.
+            if isHomeLayout {
+                content
+            } else {
+                content.searchable(text: $searchContext.query)
+            }
+        }
 
     }
     
