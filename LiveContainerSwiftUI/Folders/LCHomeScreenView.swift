@@ -154,10 +154,6 @@ struct LCHomeScreenView<ExtraPage: View>: View {
                         .allowsHitTesting(false)
                 }
 
-                if home.searching {
-                    searchScreen(m: m)
-                        .transition(.opacity)
-                }
 
                 if home.editing {
                     VStack {
@@ -181,8 +177,19 @@ struct LCHomeScreenView<ExtraPage: View>: View {
                 if page > count - 1 { page = max(0, count - 1) }
             }
         }
+        // The keyboard must never resize the Home Screen (it would shrink the icons).
+        .ignoresSafeArea(.keyboard)
+        .overlay {
+            if home.searching {
+                // Same icon size as the Home Screen, worked out from the screen width alone.
+                searchScreen(m: LCHomeMetrics.make(width: UIScreen.main.bounds.width, height: nil, regular: hSize == .regular))
+                    .transition(.opacity)
+            }
+        }
         .onDisappear {
+            // Leaving the Apps tab ends search and jiggle mode.
             if home.searching { endSearch() }
+            if home.editing { endEditing() }
         }
     }
 
@@ -421,7 +428,7 @@ struct LCHomeScreenView<ExtraPage: View>: View {
     private func searchScreen(m: LCHomeMetrics) -> some View {
         let query = searchContext.query.trimmingCharacters(in: .whitespaces)
         let results = searchResults
-        let platterIcon = m.icon * 0.94
+        let platterIcon = m.icon
         return ZStack {
             Rectangle().fill(.ultraThinMaterial)
                 .environment(\.colorScheme, .dark)

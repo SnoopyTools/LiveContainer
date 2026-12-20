@@ -1,6 +1,12 @@
 # Changelog — Enhanced Edition
 
-## Unreleased: iOS-style search pill, Spotlight search and jiggle editing
+## Unreleased: fixes for search icon size and wiggle
+
+### Fixed
+- Opening search no longer shrinks the icons. The keyboard was making the Home Screen shorter, so the 6-row layout scaled every icon down. The Home Screen now ignores the keyboard, and Suggestions and results use full Home Screen icon size.
+- Icons stop wiggling when editing ends. The wiggle is now driven by the display clock instead of a repeat-forever animation, which didn't always stop. Leaving the Apps tab also ends editing.
+
+## iOS-style search pill, Spotlight search and jiggle editing
 
 ### Added
 - **Search pill** between the icons and the dock, like iOS 18. It turns into page dots while you swipe between pages, then back to Search.

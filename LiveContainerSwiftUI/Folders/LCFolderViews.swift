@@ -132,7 +132,6 @@ struct LCAppTile: View {
     var onSettings: (LCAppModel) -> Void
     var onEditLayout: () -> Void
     @ObservedObject private var store = LCFolderStore.shared
-    @State private var wiggle = false
     @Environment(\.lcOnWallpaper) private var onWallpaper
     @Environment(\.lcAppDelegate) private var appDelegate
 
@@ -162,10 +161,7 @@ struct LCAppTile: View {
                         .accessibilityLabel("Delete \(model.appInfo.displayName() ?? "app")")
                     }
                 }
-                .rotationEffect(.degrees(editing ? (wiggle ? 1.5 : -1.5) : 0))
-                .animation(editing ? .easeInOut(duration: 0.13).repeatForever(autoreverses: true) : .default, value: wiggle)
-                .onAppear { wiggle = editing }
-                .onChange(of: editing) { wiggle = $0 }
+                .modifier(LCWiggle(active: editing))
             Text(model.appInfo.displayName())
                 .font(LCHomeMetrics.labelFont)
                 .lineLimit(1)

@@ -73,18 +73,17 @@ struct LCContextMenuIf<MenuContent: View>: ViewModifier {
     }
 }
 
-/// The Home Screen jiggle.
+/// The Home Screen jiggle. Driven by the display clock rather than a repeat-forever
+/// animation, so it stops the moment editing ends.
 struct LCWiggle: ViewModifier {
     let active: Bool
-    @State private var phase = false
     // Each icon starts at a slightly different point so they don't move in lockstep.
-    @State private var delay = Double.random(in: 0...0.12)
+    @State private var offset = Double.random(in: 0...(2 * .pi))
 
     func body(content: Content) -> some View {
-        content
-            .rotationEffect(.degrees(active ? (phase ? 1.6 : -1.6) : 0))
-            .animation(active ? .easeInOut(duration: 0.13).repeatForever(autoreverses: true).delay(delay) : .default, value: phase)
-            .onAppear { phase = active }
-            .onChange(of: active) { phase = $0 }
+        TimelineView(.animation(minimumInterval: nil, paused: !active)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            content.rotationEffect(.degrees(active ? sin(t * 2 * .pi / 0.26 + offset) * 1.6 : 0))
+        }
     }
 }
