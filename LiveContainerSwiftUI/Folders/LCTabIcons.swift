@@ -32,32 +32,35 @@ enum LCTabIcon: CaseIterable {
         }
     }
 
-    private static var cache: [LCTabIcon: UIImage] = [:]
+    private static var cache: [String: UIImage] = [:]
 
-    var image: UIImage {
-        if let cached = Self.cache[self] { return cached }
-        let size = CGSize(width: 28, height: 28)
+    var image: UIImage { image(size: 28) }
+
+    /// The icon drawn at `size` points (Home Screen size for the dock).
+    func image(size side: CGFloat) -> UIImage {
+        let key = "\(self)-\(Int(side.rounded()))"
+        if let cached = Self.cache[key] { return cached }
+        let size = CGSize(width: side, height: side)
         let rect = CGRect(origin: .zero, size: size)
         let rendered = UIGraphicsImageRenderer(size: size).image { ctx in
             let cg = ctx.cgContext
-            let path = UIBezierPath(roundedRect: rect, cornerRadius: size.width * 0.2237)
-            path.addClip()
+            UIBezierPath(roundedRect: rect, cornerRadius: side * 0.2237).addClip()
 
             let (top, bottom) = colors
             if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
                                          colors: [top.cgColor, bottom.cgColor] as CFArray,
                                          locations: [0, 1]) {
-                cg.drawLinearGradient(gradient, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: size.height), options: [])
+                cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: side), options: [])
             }
 
-            let config = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+            let config = UIImage.SymbolConfiguration(pointSize: side * 0.5, weight: .semibold)
             if let glyph = UIImage(systemName: symbol, withConfiguration: config)?
                 .withTintColor(.white, renderingMode: .alwaysOriginal) {
                 let g = glyph.size
-                glyph.draw(in: CGRect(x: (size.width - g.width) / 2, y: (size.height - g.height) / 2, width: g.width, height: g.height))
+                glyph.draw(in: CGRect(x: (side - g.width) / 2, y: (side - g.height) / 2, width: g.width, height: g.height))
             }
         }.withRenderingMode(.alwaysOriginal)
-        Self.cache[self] = rendered
+        Self.cache[key] = rendered
         return rendered
     }
 

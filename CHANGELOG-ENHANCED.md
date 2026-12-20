@@ -1,6 +1,12 @@
 # Changelog — Enhanced Edition
 
-## Unreleased: full long-press menu on Home Screen icons
+## Unreleased: iOS 18 Home Screen spacing and a real dock
+
+### Changed
+- Home Screen spacing now matches iOS 18, measured on an iPhone 15 Pro Max. Icons are 15.9% of the screen width, the gaps between them 7.3%, and the side margins equal the gaps. Each row is 25.4% of the screen width tall. Labels are 12 pt like iOS. Smaller iPhones scale everything down together so 6 rows still fit.
+- The tab bar is replaced by an iOS-style dock: Sources, Apps, Tweaks and Settings at full Home Screen size, lined up with the grid columns, on a frosted platter, with no labels. A small dot marks the current tab.
+
+## Full long-press menu on Home Screen icons
 
 ### Changed
 - Long-pressing an app on the Home Screen or inside a folder now shows the same menu as the list layout, in the same order: Containers (when there's more than one), Open Data Folder, Multitask / Run, Add to Home Screen (Copy Launch URL, Save App Icon, Create App Clip), Move to Folder, Settings and Uninstall. Edit Home Screen sits at the bottom.
