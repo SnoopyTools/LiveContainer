@@ -22,12 +22,22 @@
         "https://raw.githubusercontent.com/SnoopyTools/LiveContainer/main/screenshots/1.png"
       ],
       "beta": false,
-      "version": "3.8.15.18",
-      "versionDate": "2026-12-20T06:51:32Z",
-      "versionDescription": "Enhanced Edition build enhanced-18 (commit 7dda862).\nAdds app folders, seamless app switching (three-finger gesture / floating Home button), a running-app switcher and fullscreen multitasking.\nRelease notes: https://github.com/SnoopyTools/LiveContainer/releases/tag/enhanced-18",
-      "downloadURL": "https://github.com/SnoopyTools/LiveContainer/releases/download/enhanced-18/LiveContainer-Enhanced+SideStore.ipa",
-      "size": 22382056,
+      "version": "3.8.15.20",
+      "versionDate": "2026-12-20T07:05:01Z",
+      "versionDescription": "Enhanced Edition build enhanced-20 (commit f073615).\nAdds app folders, seamless app switching (three-finger gesture / floating Home button), a running-app switcher and fullscreen multitasking.\nRelease notes: https://github.com/SnoopyTools/LiveContainer/releases/tag/enhanced-20",
+      "downloadURL": "https://github.com/SnoopyTools/LiveContainer/releases/download/enhanced-20/LiveContainer-Enhanced+SideStore.ipa",
+      "size": 22383302,
       "versions": [
+        {
+          "version": "3.8.15.20",
+          "buildVersion": "3.8.15.20",
+          "date": "2026-12-20T07:05:01Z",
+          "localizedDescription": "Enhanced Edition build enhanced-20 (commit f073615).\nAdds app folders, seamless app switching (three-finger gesture / floating Home button), a running-app switcher and fullscreen multitasking.\nRelease notes: https://github.com/SnoopyTools/LiveContainer/releases/tag/enhanced-20",
+          "downloadURL": "https://github.com/SnoopyTools/LiveContainer/releases/download/enhanced-20/LiveContainer-Enhanced+SideStore.ipa",
+          "size": 22383302,
+          "minOSVersion": "15.0",
+          "sha256": "604569340f3a651307f8d8b57b81de69d227ae2bd27602052de767f1fb746aea"
+        },
         {
           "version": "3.8.15.18",
           "buildVersion": "3.8.15.18",
