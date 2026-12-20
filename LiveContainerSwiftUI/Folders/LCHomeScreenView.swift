@@ -137,12 +137,15 @@ struct LCHomeScreenView<ExtraPage: View>: View {
                 }
                 LCWallpaperBackground()
 
-                VStack(spacing: 0) {
-                    pagesArea(pageList: pageList, all: all, m: m, width: geo.size.width, height: gridHeight, pageCount: pageCount, byId: byId)
-                        .frame(height: gridHeight)
-                    pill(pageCount: pageCount)
-                        .frame(height: Self.pillZoneHeight)
-                }
+                pagesArea(pageList: pageList, all: all, m: m, width: geo.size.width, height: geo.size.height, pageCount: pageCount, byId: byId)
+                    .frame(height: geo.size.height)
+                    // The Search pill sits a fixed distance under the last row, as measured on
+                    // iOS 18 (its centre is about 10% of the screen width below the grid).
+                    // Anchoring it to the grid keeps it clear of the dock.
+                    .overlay(alignment: .top) {
+                        pill(pageCount: pageCount)
+                            .padding(.top, m.topPadding + CGFloat(m.rows) * m.pitch + geo.size.width * 0.10 - 17)
+                    }
                 .environment(\.lcOnWallpaper, wallpaper.hasWallpaper)
                 .opacity(home.searching ? 0 : 1)
 

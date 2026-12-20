@@ -1,6 +1,11 @@
 # Changelog — Enhanced Edition
 
-## Unreleased: fixes for search icon size and wiggle
+## Unreleased: Search pill visible
+
+### Fixed
+- The Search pill (and the page dots it turns into) was hidden behind the dock. It's now anchored under the last row of icons, at the same distance as on iOS 18, so it sits in the gap above the dock.
+
+## Fixes for search icon size and wiggle
 
 ### Fixed
 - Opening search no longer shrinks the icons. The keyboard was making the Home Screen shorter, so the 6-row layout scaled every icon down. The Home Screen now ignores the keyboard, and Suggestions and results use full Home Screen icon size.
