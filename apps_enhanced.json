@@ -22,12 +22,22 @@
         "https://raw.githubusercontent.com/SnoopyTools/LiveContainer/main/screenshots/1.png"
       ],
       "beta": false,
-      "version": "3.8.15.8",
-      "versionDate": "2026-12-19T23:37:10Z",
-      "versionDescription": "Enhanced Edition build enhanced-8 (commit 033323c).\nAdds app folders, seamless app switching (three-finger gesture / floating Home button), a running-app switcher and fullscreen multitasking.\nRelease notes: https://github.com/SnoopyTools/LiveContainer/releases/tag/enhanced-8",
-      "downloadURL": "https://github.com/SnoopyTools/LiveContainer/releases/download/enhanced-8/LiveContainer-Enhanced+SideStore.ipa",
-      "size": 22250574,
+      "version": "3.8.15.10",
+      "versionDate": "2026-12-20T00:09:25Z",
+      "versionDescription": "Enhanced Edition build enhanced-10 (commit cee3f47).\nAdds app folders, seamless app switching (three-finger gesture / floating Home button), a running-app switcher and fullscreen multitasking.\nRelease notes: https://github.com/SnoopyTools/LiveContainer/releases/tag/enhanced-10",
+      "downloadURL": "https://github.com/SnoopyTools/LiveContainer/releases/download/enhanced-10/LiveContainer-Enhanced+SideStore.ipa",
+      "size": 22319934,
       "versions": [
+        {
+          "version": "3.8.15.10",
+          "buildVersion": "3.8.15.10",
+          "date": "2026-12-20T00:09:25Z",
+          "localizedDescription": "Enhanced Edition build enhanced-10 (commit cee3f47).\nAdds app folders, seamless app switching (three-finger gesture / floating Home button), a running-app switcher and fullscreen multitasking.\nRelease notes: https://github.com/SnoopyTools/LiveContainer/releases/tag/enhanced-10",
+          "downloadURL": "https://github.com/SnoopyTools/LiveContainer/releases/download/enhanced-10/LiveContainer-Enhanced+SideStore.ipa",
+          "size": 22319934,
+          "minOSVersion": "15.0",
+          "sha256": "03e7fc53f687740a29adfda6fff2900a557a6bfdcc54695f5712c18fd07d48bd"
+        },
         {
           "version": "3.8.15.8",
           "buildVersion": "3.8.15.8",
