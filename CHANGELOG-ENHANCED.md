@@ -1,6 +1,16 @@
 # Changelog — Enhanced Edition
 
-## Unreleased: Home Screen layout, delete in folders, wallpaper
+## Unreleased: paged Home Screen
+
+### Changed
+- The Apps tab is now a real Home Screen: no title or top bar, pages of **4 × 6** icons (6 × 5 on iPad), swipe left and right for more pages, with page dots.
+- **SideStore** and **Add App** are normal-sized icons at the start of the first page. Add App offers install from IPA, install from URL and Open Link. While an app installs, the Add App icon shows a spinner.
+- **Search** is hidden until you pull down on a page, like Spotlight. Cancel closes it.
+- The **Running Apps** button is gone from the top bar. The switcher still works from the three-finger gesture and the floating Home button.
+- The top-right **Sort by** menu has moved to **Settings → Home Screen**: layout (Home Screen or List), sort order, custom order, Edit Layout, New Folder and wallpaper.
+- Hidden apps and the app counter (triple-tap to unlock) are on an extra last page when you use hidden apps.
+
+## Home Screen layout, delete in folders, wallpaper
 
 ### Added
 - **Delete apps from folders and the icon grid.** Long-press an app tile and choose **Uninstall**, or tap **Edit** in a folder (or open **Edit Layout**) and tap the ⊖ badge on a wiggling icon. It uses the same confirmations as the main list, including the "also delete data?" prompt. Apps still running in a window can't be deleted until they're closed.
