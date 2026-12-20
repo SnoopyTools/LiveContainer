@@ -26,26 +26,26 @@ struct LCTabView: View {
             if DataManager.shared.model.multiLCStatus != 2 {
                 LCSourcesView()
                     .tabItem {
-                        Label("lc.tabView.sources".loc, systemImage: "books.vertical")
+                        LCTabIcon.sources.label("lc.tabView.sources".loc)
                     }
                     .tag(LCTabIdentifier.sources)
             }
             LCAppListView()
                 .tabItem {
-                    Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
+                    LCTabIcon.apps.label("lc.tabView.apps".loc)
                 }
                 .tag(LCTabIdentifier.apps)
             if DataManager.shared.model.multiLCStatus != 2 {
                 LCTweaksView()
                     .tabItem{
-                        Label("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver")
+                        LCTabIcon.tweaks.label("lc.tabView.tweaks".loc)
                     }
                     .tag(LCTabIdentifier.tweaks)
             }
             
             LCSettingsView()
                 .tabItem {
-                    Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
+                    LCTabIcon.settings.label("lc.tabView.settings".loc)
                 }
                 .tag(LCTabIdentifier.settings)
         }

@@ -28,11 +28,6 @@ enum LCHomeItem: Identifiable {
     }
 }
 
-private struct LCPullOffsetKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 struct LCHomeScreenView<ExtraPage: View>: View {
     let apps: [LCAppModel]                 // visible apps, in the current sort order
     @ObservedObject var searchContext: SearchContext
@@ -58,6 +53,10 @@ struct LCHomeScreenView<ExtraPage: View>: View {
     @State private var searching = false
     @State private var hovered: String?
     @FocusState private var searchFocused: Bool
+    // Custom pager state: pages move sideways only; a downward pull reveals search.
+    @State private var dragX: CGFloat = 0
+    @State private var pullY: CGFloat = 0
+    @State private var dragAxis: Axis?
 
     private var columns: Int { hSize == .regular ? 6 : 4 }
     private var rows: Int { hSize == .regular ? 5 : 6 }
@@ -115,18 +114,29 @@ struct LCHomeScreenView<ExtraPage: View>: View {
                 }
                 LCWallpaperBackground()
 
-                TabView(selection: $page) {
-                    ForEach(pageList.indices, id: \.self) { index in
-                        pageView(pageList[index], index: index, iconSize: iconSize, height: geo.size.height, byId: byId)
-                            .tag(index)
+                let pageCount = pageList.count + (showExtraPage ? 1 : 0)
+                VStack(spacing: 0) {
+                    pullHint
+                    HStack(spacing: 0) {
+                        ForEach(pageList.indices, id: \.self) { index in
+                            pageView(pageList[index], index: index, iconSize: iconSize, height: geo.size.height - 28, byId: byId)
+                                .frame(width: geo.size.width, height: geo.size.height - 28, alignment: .top)
+                        }
+                        if showExtraPage {
+                            ScrollView { extraPage().padding(.top, 8) }
+                                .frame(width: geo.size.width, height: geo.size.height - 28)
+                        }
                     }
-                    if showExtraPage {
-                        ScrollView { extraPage().padding(.top, 8) }
-                            .tag(pageList.count)
-                    }
+                    .frame(width: geo.size.width, alignment: .leading)
+                    .offset(x: -CGFloat(page) * geo.size.width + dragX)
+
+                    pageDots(count: pageCount)
+                        .frame(height: 28)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .always))
-                .indexViewStyle(.page(backgroundDisplayMode: wallpaper.hasWallpaper ? .never : .always))
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                .clipped()
+                .contentShape(Rectangle())
+                .simultaneousGesture(pagerGesture(width: geo.size.width, pageCount: pageCount, onExtraPage: showExtraPage && page == pageList.count))
                 .environment(\.lcOnWallpaper, wallpaper.hasWallpaper)
                 .opacity(searching ? 0 : 1)
 
@@ -154,39 +164,109 @@ struct LCHomeScreenView<ExtraPage: View>: View {
 
     private func pageView(_ items: [LCHomeItem], index: Int, iconSize: CGFloat, height: CGFloat, byId: [String: LCAppModel]) -> some View {
         let tileHeight = iconSize + 26
-        let rowSpacing = max(6, (height - 60 - CGFloat(rows) * tileHeight) / CGFloat(rows))
-        let space = "lchomepage\(index)"
-        return ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 0) {
-                GeometryReader { g in
-                    Color.clear.preference(key: LCPullOffsetKey.self, value: g.frame(in: .named(space)).minY)
-                }
-                .frame(height: 0)
-
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: rowSpacing) {
-                    ForEach(items) { item in
-                        tile(item, iconSize: iconSize, byId: byId)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 12)
-
-                if index == 0 && apps.isEmpty {
-                    Text("lc.appList.installTip".loc)
-                        .font(.footnote)
-                        .multilineTextAlignment(.center)
-                        .modifier(LCTileLabelStyle(onWallpaper: wallpaper.hasWallpaper))
-                        .padding(24)
+        let rowSpacing = max(6, (height - 24 - CGFloat(rows) * tileHeight) / CGFloat(rows))
+        return VStack(spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: rowSpacing) {
+                ForEach(items) { item in
+                    tile(item, iconSize: iconSize, byId: byId)
                 }
             }
-            .frame(minHeight: height - 40, alignment: .top)
-        }
-        .coordinateSpace(name: space)
-        .onPreferenceChange(LCPullOffsetKey.self) { offset in
-            // Pulling the page down past ~70 pt reveals search, like Spotlight.
-            if offset > 70 && !searching { beginSearch() }
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+
+            if index == 0 && apps.isEmpty {
+                Text("lc.appList.installTip".loc)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .modifier(LCTileLabelStyle(onWallpaper: wallpaper.hasWallpaper))
+                    .padding(24)
+            }
+            Spacer(minLength: 0)
         }
         .onDrop(of: [UTType.plainText], delegate: LCRootDropDelegate())
+    }
+
+    // MARK: Pager
+
+    /// One drag decides its direction once: sideways flips pages, downwards pulls search in.
+    /// The page itself never scrolls vertically.
+    private func pagerGesture(width: CGFloat, pageCount: Int, onExtraPage: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .local)
+            .onChanged { value in
+                guard !searching else { return }
+                if dragAxis == nil {
+                    dragAxis = abs(value.translation.width) > abs(value.translation.height) ? .horizontal : .vertical
+                }
+                if dragAxis == .horizontal {
+                    var dx = value.translation.width
+                    if (page == 0 && dx > 0) || (page >= pageCount - 1 && dx < 0) { dx /= 3 }   // rubber band at the ends
+                    dragX = dx
+                } else if !onExtraPage {
+                    pullY = max(0, value.translation.height)
+                }
+            }
+            .onEnded { value in
+                defer { dragAxis = nil }
+                guard !searching else { return }
+                if dragAxis == .horizontal {
+                    let predicted = value.predictedEndTranslation.width
+                    var target = page
+                    if (predicted < -width / 2 || value.translation.width < -width / 3) && page < pageCount - 1 { target += 1 }
+                    if (predicted > width / 2 || value.translation.width > width / 3) && page > 0 { target -= 1 }
+                    withAnimation(.interactiveSpring(response: 0.38, dampingFraction: 0.86)) {
+                        page = target
+                        dragX = 0
+                    }
+                } else {
+                    let pulled = pullY > 60
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { pullY = 0 }
+                    if pulled { beginSearch() }
+                }
+            }
+    }
+
+    /// Search field that fades in as you pull down.
+    private var pullHint: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+            Text("Search")
+            Spacer()
+        }
+        .font(.body)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.ultraThinMaterial))
+        .padding(.horizontal)
+        .frame(height: pullY > 0 ? min(pullY * 0.45, 56) : 0, alignment: .bottom)
+        .opacity(Double(min(1, pullY / 60)))
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
+    private func pageDots(count: Int) -> some View {
+        HStack(spacing: 8) {
+            if count > 1 {
+                ForEach(0..<count, id: \.self) { i in
+                    Circle()
+                        .fill(i == page ? Color.white : Color.white.opacity(0.4))
+                        .frame(width: 7, height: 7)
+                        .onTapGesture { withAnimation(.easeInOut) { page = i } }
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Capsule().fill(Color.black.opacity(wallpaper.hasWallpaper || count < 2 ? 0 : 0.25)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Page \(page + 1) of \(max(count, 1))")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: if page < count - 1 { page += 1 }
+            case .decrement: if page > 0 { page -= 1 }
+            @unknown default: break
+            }
+        }
     }
 
     @ViewBuilder

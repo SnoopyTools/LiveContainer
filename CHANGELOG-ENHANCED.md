@@ -1,6 +1,15 @@
 # Changelog — Enhanced Edition
 
-## Unreleased: paged Home Screen
+## Unreleased: Home Screen fixes and iOS-style tab icons
+
+### Fixed
+- Pulling down on the Home Screen now brings in the search bar. The old pull-down depended on a scroll bounce that didn't happen.
+
+### Changed
+- Home Screen pages no longer scroll up and down. They only swipe sideways, with their own pager and page dots.
+- The Sources, Apps, Tweaks and Settings tab icons are now drawn like iOS app icons: coloured rounded squares with white symbols.
+
+## Paged Home Screen
 
 ### Changed
 - The Apps tab is now a real Home Screen: no title or top bar, pages of **4 × 6** icons (6 × 5 on iPad), swipe left and right for more pages, with page dots.
