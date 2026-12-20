@@ -1,6 +1,11 @@
 # Changelog — Enhanced Edition
 
-## Unreleased: Search pill visible
+## Unreleased: Search pill at iOS size
+
+### Changed
+- The Search pill now matches iOS 18 exactly: 148 × 57 px with a 28.5 px corner radius on a 709 px-wide screenshot (about 90 × 34.6 pt on an iPhone 15 Pro Max), scaled to the screen width. It only grows wider if there are too many pages for the dots to fit.
+
+## Search pill visible
 
 ### Fixed
 - The Search pill (and the page dots it turns into) was hidden behind the dock. It's now anchored under the last row of icons, at the same distance as on iOS 18, so it sits in the gap above the dock.

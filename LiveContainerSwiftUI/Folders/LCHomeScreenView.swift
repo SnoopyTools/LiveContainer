@@ -143,8 +143,9 @@ struct LCHomeScreenView<ExtraPage: View>: View {
                     // iOS 18 (its centre is about 10% of the screen width below the grid).
                     // Anchoring it to the grid keeps it clear of the dock.
                     .overlay(alignment: .top) {
-                        pill(pageCount: pageCount)
-                            .padding(.top, m.topPadding + CGFloat(m.rows) * m.pitch + geo.size.width * 0.10 - 17)
+                        pill(pageCount: pageCount, screenWidth: geo.size.width)
+                            .padding(.top, m.topPadding + CGFloat(m.rows) * m.pitch + geo.size.width * 0.10
+                                     - Self.pillSize(screenWidth: geo.size.width).height / 2)
                     }
                 .environment(\.lcOnWallpaper, wallpaper.hasWallpaper)
                 .opacity(home.searching ? 0 : 1)
@@ -364,8 +365,15 @@ struct LCHomeScreenView<ExtraPage: View>: View {
 
     // MARK: Search pill / page dots
 
-    private func pill(pageCount: Int) -> some View {
+    /// iOS 18 Search pill, measured on a 709 px-wide iPhone 15 Pro Max screenshot:
+    /// 148 × 57 px, corner radius 28.5 px (fully rounded).
+    static func pillSize(screenWidth: CGFloat) -> CGSize {
+        CGSize(width: screenWidth * 148 / 709, height: screenWidth * 57 / 709)
+    }
+
+    private func pill(pageCount: Int, screenWidth: CGFloat) -> some View {
         let dots = (showDots || home.editing) && pageCount > 1
+        let size = Self.pillSize(screenWidth: screenWidth)
         return Button {
             if !home.editing { beginSearch() }
         } label: {
@@ -390,10 +398,16 @@ struct LCHomeScreenView<ExtraPage: View>: View {
                 }
             }
             .foregroundColor(.white)
-            .padding(.horizontal, 16)
-            .frame(height: 34)
-            .frame(minWidth: 90)
-            .background(Capsule().fill(.ultraThinMaterial).environment(\.colorScheme, .dark))
+            // Exactly iOS size; only grows if there are so many pages the dots need more room.
+            .padding(.horizontal, dots ? 12 : 0)
+            .frame(minWidth: size.width)
+            .frame(height: size.height)
+            .background(
+                RoundedRectangle(cornerRadius: size.height / 2, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .environment(\.colorScheme, .dark)
+            )
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .animation(.easeInOut(duration: 0.2), value: dots)
