@@ -388,12 +388,15 @@ struct LCHomeScreenView<ExtraPage: View>: View {
                     }
                     .transition(.opacity)
                 } else {
-                    HStack(spacing: 6) {
+                    // Measured on an iOS 18 screenshot (iPhone 15 Pro Max): "S" cap height 9.2 pt → 13 pt text,
+                    // magnifier 10.3 pt wide → 12 pt symbol, about 5 pt between them.
+                    HStack(spacing: 5) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                         Text("Search")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                     }
+                    .opacity(0.88)
                     .transition(.opacity)
                 }
             }

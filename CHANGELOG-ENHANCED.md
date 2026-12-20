@@ -1,6 +1,11 @@
 # Changelog — Enhanced Edition
 
-## Unreleased: Search pill at iOS size
+## Unreleased: Search pill text size
+
+### Changed
+- The Search pill text is now 13 pt with a 12 pt magnifier, slightly see-through white, measured from an iOS 18 screenshot. It was 15 pt and 14 pt.
+
+## Search pill at iOS size
 
 ### Changed
 - The Search pill now matches iOS 18 exactly: 148 × 57 px with a 28.5 px corner radius on a 709 px-wide screenshot (about 90 × 34.6 pt on an iPhone 15 Pro Max), scaled to the screen width. It only grows wider if there are too many pages for the dots to fit.
