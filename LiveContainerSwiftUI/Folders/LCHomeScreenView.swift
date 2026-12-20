@@ -59,7 +59,7 @@ struct LCHomeScreenView<ExtraPage: View>: View {
     @State private var dragAxis: Axis?
 
     private var columns: Int { hSize == .regular ? 6 : 4 }
-    private var rows: Int { hSize == .regular ? 5 : 6 }
+    private var rows: Int { hSize == .regular ? 5 : 6 }   // matches LCHomeMetrics
     private var perPage: Int { columns * rows }
 
     // MARK: Items and pages
@@ -107,7 +107,8 @@ struct LCHomeScreenView<ExtraPage: View>: View {
         let byId = appsById
         let pageList = pages
         GeometryReader { geo in
-            let iconSize = fittedIconSize(for: geo.size)
+            let metrics = LCHomeMetrics.make(width: geo.size.width, height: geo.size.height - 28, regular: hSize == .regular)
+            let iconSize = metrics.icon
             ZStack {
                 if !wallpaper.hasWallpaper {
                     Color(UIColor.systemBackground).ignoresSafeArea()
@@ -119,7 +120,7 @@ struct LCHomeScreenView<ExtraPage: View>: View {
                     pullHint
                     HStack(spacing: 0) {
                         ForEach(pageList.indices, id: \.self) { index in
-                            pageView(pageList[index], index: index, iconSize: iconSize, height: geo.size.height - 28, byId: byId)
+                            pageView(pageList[index], index: index, metrics: metrics, byId: byId)
                                 .frame(width: geo.size.width, height: geo.size.height - 28, alignment: .top)
                         }
                         if showExtraPage {
@@ -152,27 +153,18 @@ struct LCHomeScreenView<ExtraPage: View>: View {
         }
     }
 
-    /// Shrinks icons on short screens so six rows always fit.
-    private func fittedIconSize(for size: CGSize) -> CGFloat {
-        let preferred: CGFloat = hSize == .regular ? 72 : 60
-        let usable = size.height - 60                          // page dots and margins
-        let perRow = usable / CGFloat(rows)
-        return max(44, min(preferred, perRow - 34))            // label + minimum gap
-    }
-
     // MARK: Pages
 
-    private func pageView(_ items: [LCHomeItem], index: Int, iconSize: CGFloat, height: CGFloat, byId: [String: LCAppModel]) -> some View {
-        let tileHeight = iconSize + 26
-        let rowSpacing = max(6, (height - 24 - CGFloat(rows) * tileHeight) / CGFloat(rows))
-        return VStack(spacing: 0) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: rowSpacing) {
+    private func pageView(_ items: [LCHomeItem], index: Int, metrics m: LCHomeMetrics, byId: [String: LCAppModel]) -> some View {
+        VStack(spacing: 0) {
+            // Fixed iOS geometry: icon-wide columns, iOS gaps, one row per pitch.
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(m.icon), spacing: m.gap), count: m.columns), spacing: 0) {
                 ForEach(items) { item in
-                    tile(item, iconSize: iconSize, byId: byId)
+                    tile(item, iconSize: m.icon, byId: byId)
+                        .frame(height: m.pitch, alignment: .top)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
+            .padding(.top, m.topPadding)
 
             if index == 0 && apps.isEmpty {
                 Text("lc.appList.installTip".loc)
@@ -183,6 +175,7 @@ struct LCHomeScreenView<ExtraPage: View>: View {
             }
             Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity)
         .onDrop(of: [UTType.plainText], delegate: LCRootDropDelegate())
     }
 
@@ -417,9 +410,9 @@ struct LCHomeActionTile<Icon: View>: View {
                 .frame(width: iconSize, height: iconSize)
                 .clipShape(RoundedRectangle(cornerRadius: iconSize * 0.2237, style: .continuous))
             Text(title)
-                .font(.caption2)
+                .font(LCHomeMetrics.labelFont)
                 .lineLimit(1)
-                .frame(width: iconSize + 16)
+                .frame(width: iconSize + 20)
                 .modifier(LCTileLabelStyle(onWallpaper: onWallpaper))
         }
         .contentShape(Rectangle())

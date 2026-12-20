@@ -20,23 +20,42 @@ struct LCTabView: View {
     @StateObject var downloadHelper = DownloadHelper()
 
     let pub = NotificationCenter.default.publisher(for: UIScene.didDisconnectNotification)
+
+    // Enhanced Edition: the tab bar is replaced by an iOS-style dock.
+    init() {
+        // Belt and braces with .toolbar(.hidden, for: .tabBar): the system tab bar never shows.
+        UITabBar.appearance().isHidden = true
+    }
+
+    private var dockTabs: [LCDockTab] {
+        var tabs: [LCDockTab] = []
+        let primary = DataManager.shared.model.multiLCStatus != 2
+        if primary { tabs.append(LCDockTab(id: .sources, icon: .sources, title: "lc.tabView.sources".loc)) }
+        tabs.append(LCDockTab(id: .apps, icon: .apps, title: "lc.tabView.apps".loc))
+        if primary { tabs.append(LCDockTab(id: .tweaks, icon: .tweaks, title: "lc.tabView.tweaks".loc)) }
+        tabs.append(LCDockTab(id: .settings, icon: .settings, title: "lc.tabView.settings".loc))
+        return tabs
+    }
     
     var body: some View {
         TabView(selection: $sharedModel.selectedTab) {
             if DataManager.shared.model.multiLCStatus != 2 {
                 LCSourcesView()
+                    .lcDock(selection: $sharedModel.selectedTab, tabs: dockTabs)
                     .tabItem {
                         LCTabIcon.sources.label("lc.tabView.sources".loc)
                     }
                     .tag(LCTabIdentifier.sources)
             }
             LCAppListView()
+                .lcDock(selection: $sharedModel.selectedTab, tabs: dockTabs)
                 .tabItem {
                     LCTabIcon.apps.label("lc.tabView.apps".loc)
                 }
                 .tag(LCTabIdentifier.apps)
             if DataManager.shared.model.multiLCStatus != 2 {
                 LCTweaksView()
+                    .lcDock(selection: $sharedModel.selectedTab, tabs: dockTabs)
                     .tabItem{
                         LCTabIcon.tweaks.label("lc.tabView.tweaks".loc)
                     }
@@ -44,6 +63,7 @@ struct LCTabView: View {
             }
             
             LCSettingsView()
+                .lcDock(selection: $sharedModel.selectedTab, tabs: dockTabs)
                 .tabItem {
                     LCTabIcon.settings.label("lc.tabView.settings".loc)
                 }

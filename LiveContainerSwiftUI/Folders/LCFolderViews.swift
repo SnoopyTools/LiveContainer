@@ -167,9 +167,9 @@ struct LCAppTile: View {
                 .onAppear { wiggle = editing }
                 .onChange(of: editing) { wiggle = $0 }
             Text(model.appInfo.displayName())
-                .font(.caption2)
+                .font(LCHomeMetrics.labelFont)
                 .lineLimit(1)
-                .frame(width: iconSize + 16)
+                .frame(width: iconSize + 20)
                 .modifier(LCTileLabelStyle(onWallpaper: onWallpaper))
         }
         .contentShape(Rectangle())
@@ -304,9 +304,9 @@ struct LCFolderTile: View {
                     }
                 }
             Text(folder.name)
-                .font(.caption2)
+                .font(LCHomeMetrics.labelFont)
                 .lineLimit(1)
-                .frame(width: iconSize + 16)
+                .frame(width: iconSize + 20)
                 .modifier(LCTileLabelStyle(onWallpaper: onWallpaper))
         }
         .contentShape(Rectangle())
