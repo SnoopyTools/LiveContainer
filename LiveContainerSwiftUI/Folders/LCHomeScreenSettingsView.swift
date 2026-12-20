@@ -36,6 +36,8 @@ struct LCHomeScreenSettingsView: View {
                     }
                 }
                 .onChange(of: sortManager.appSortType) { newValue in
+                    // Picking a sort order rearranges the Home Screen by it.
+                    LCHomeLayoutStore.shared.reset()
                     if newValue == .custom { customSortPresent = true }
                 }
                 if sortManager.appSortType == .custom {
@@ -51,9 +53,18 @@ struct LCHomeScreenSettingsView: View {
 
             Section {
                 Button {
-                    editLayoutPresent = true
+                    if layoutStyle == LCAppLayoutStyle.grid.rawValue {
+                        // Jiggle mode on the Home Screen itself, like iOS.
+                        DataManager.shared.model.selectedTab = .apps
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            withAnimation { LCHomeLayoutStore.shared.editing = true }
+                        }
+                    } else {
+                        editLayoutPresent = true
+                    }
                 } label: {
-                    Label("Edit Layout", systemImage: "square.grid.3x3.square")
+                    Label(layoutStyle == LCAppLayoutStyle.grid.rawValue ? "Edit Home Screen" : "Edit Layout",
+                          systemImage: "square.grid.3x3.square")
                 }
                 Button {
                     LCFolderPrompt.askName(title: "New Folder", confirm: "Create") { name in
@@ -65,7 +76,7 @@ struct LCHomeScreenSettingsView: View {
             } header: {
                 Text("Folders")
             } footer: {
-                Text("In Edit Layout, drag an app onto another app to make a folder, onto a folder to add it, or between icons to reorder.")
+                Text("While editing, drag an icon and the others move out of the way. Hold it over another app to make a folder, or at the edge of the screen to move it to another page. Choosing a sort order rearranges the Home Screen by it.")
             }
 
             Section {

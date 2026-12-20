@@ -2,14 +2,16 @@
 //  LCHomeScreenView.swift
 //  LiveContainer – Enhanced Edition
 //
-//  iOS-style Home Screen for the Apps tab: no navigation bar, fixed pages of
-//  4 × 6 icons (6 × 5 on iPad) that you swipe sideways through, SideStore and
-//  "Add App" as ordinary icons, and a search field revealed by pulling down.
+//  iOS 18-style Home Screen for the Apps tab:
+//  • fixed pages of 4 × 6 icons (6 × 5 on iPad), swiped sideways only
+//  • a "Search" pill above the dock that turns into page dots while you swipe
+//  • pull down, or tap the pill, for a Spotlight-style search screen
+//  • Edit Home Screen: icons jiggle, drag one and the others move out of the way,
+//    hold over an icon to make a folder, hold at the screen edge to change page
 //
 
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 /// One slot on a Home Screen page.
 enum LCHomeItem: Identifiable {
@@ -20,8 +22,7 @@ enum LCHomeItem: Identifiable {
 
     var id: String {
         switch self {
-        case .sideStore: return "x-sidestore"
-        case .help: return "x-help"
+        case .sideStore, .help: return "x-sidestore"      // same slot: SideStore, or Help without it
         case .add: return "x-add"
         case .entry(let e): return e.id
         }
@@ -39,28 +40,41 @@ struct LCHomeScreenView<ExtraPage: View>: View {
     let onOpenSideStore: (() -> Void)?     // nil when SideStore isn't built in
     let onHelp: () -> Void
     let onSettings: (LCAppModel) -> Void
-    let onEditLayout: () -> Void
+    let onEditLayout: () -> Void           // List layout's sheet; the Home Screen edits in place
     @Binding var openFolderId: UUID?
     let showExtraPage: Bool
     @ViewBuilder let extraPage: () -> ExtraPage
 
     @ObservedObject private var store = LCFolderStore.shared
+    @ObservedObject private var home = LCHomeLayoutStore.shared
     @ObservedObject private var wallpaper = LCWallpaperStore.shared
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) private var darkModeIcon = false
     @Environment(\.horizontalSizeClass) private var hSize
 
+    // Pager
     @State private var page = 0
-    @State private var searching = false
-    @State private var hovered: String?
-    @FocusState private var searchFocused: Bool
-    // Custom pager state: pages move sideways only; a downward pull reveals search.
     @State private var dragX: CGFloat = 0
-    @State private var pullY: CGFloat = 0
     @State private var dragAxis: Axis?
+    @State private var pullY: CGFloat = 0
+    @State private var showDots = false
+    @State private var dotsToken = 0
 
-    private var columns: Int { hSize == .regular ? 6 : 4 }
-    private var rows: Int { hSize == .regular ? 5 : 6 }   // matches LCHomeMetrics
-    private var perPage: Int { columns * rows }
+    // Search
+    @FocusState private var searchFocused: Bool
+
+    // Jiggle-mode dragging
+    @State private var draggingId: String?
+    @State private var dragLocation: CGPoint = .zero
+    @State private var grabOffset: CGSize = .zero
+    @State private var workingOrder: [String]?
+    @State private var hoverId: String?
+    @State private var hoverToken = 0
+    @State private var folderTargetId: String?
+    @State private var edgeDirection = 0
+    @State private var edgeToken = 0
+
+    private static var pillZoneHeight: CGFloat { 52 }
+    private static var space: String { "lchome" }
 
     // MARK: Items and pages
 
@@ -70,31 +84,36 @@ struct LCHomeScreenView<ExtraPage: View>: View {
         return d
     }
 
-    private var gridEntries: [LCGridEntry] {
-        LCFolderLayoutResolver.entries(apps: apps, folders: store.folders, isSearching: false)
-    }
-
-    private var items: [LCHomeItem] {
+    private var defaultItems: [LCHomeItem] {
         var result: [LCHomeItem] = []
         result.append(onOpenSideStore != nil ? .sideStore : .help)
         if showAddTile { result.append(.add) }
-        result += gridEntries.map { .entry($0) }
+        result += LCFolderLayoutResolver.entries(apps: apps, folders: store.folders, isSearching: false).map { .entry($0) }
         return result
     }
 
-    private var pages: [[LCHomeItem]] {
-        let all = items
+    private var items: [LCHomeItem] {
+        let defaults = defaultItems
+        guard let workingOrder else { return home.ordered(defaults) }
+        var byId: [String: LCHomeItem] = [:]
+        for item in defaults { byId[item.id] = item }
+        let ordered = workingOrder.compactMap { byId[$0] }
+        let known = Set(workingOrder)
+        return ordered + defaults.filter { !known.contains($0.id) }
+    }
+
+    private func pages(_ all: [LCHomeItem], perPage: Int) -> [[LCHomeItem]] {
         guard !all.isEmpty else { return [[]] }
-        return stride(from: 0, to: all.count, by: perPage).map {
-            Array(all[$0..<min($0 + perPage, all.count)])
-        }
+        return stride(from: 0, to: all.count, by: perPage).map { Array(all[$0..<min($0 + perPage, all.count)]) }
+    }
+
+    private var recentApps: [LCAppModel] {
+        Array(apps.sorted { ($0.appInfo.lastLaunched ?? .distantPast) > ($1.appInfo.lastLaunched ?? .distantPast) }.prefix(4))
     }
 
     private var searchResults: [LCAppModel] {
-        let q = searchContext.debouncedQuery
-        guard !q.isEmpty else {
-            return apps.sorted { ($0.appInfo.displayName() ?? "").localizedCaseInsensitiveCompare($1.appInfo.displayName() ?? "") == .orderedAscending }
-        }
+        let q = searchContext.query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return [] }
         return apps.filter {
             ($0.appInfo.displayName() ?? "").localizedCaseInsensitiveContains(q) ||
             ($0.appInfo.bundleIdentifier() ?? "").localizedCaseInsensitiveContains(q)
@@ -104,69 +123,126 @@ struct LCHomeScreenView<ExtraPage: View>: View {
     // MARK: Body
 
     var body: some View {
-        let byId = appsById
-        let pageList = pages
         GeometryReader { geo in
-            let metrics = LCHomeMetrics.make(width: geo.size.width, height: geo.size.height - 28, regular: hSize == .regular)
-            let iconSize = metrics.icon
+            let gridHeight = geo.size.height - Self.pillZoneHeight
+            let m = LCHomeMetrics.make(width: geo.size.width, height: gridHeight, regular: hSize == .regular)
+            let all = items
+            let pageList = pages(all, perPage: m.columns * m.rows)
+            let pageCount = pageList.count + (showExtraPage ? 1 : 0)
+            let byId = appsById
+
             ZStack {
                 if !wallpaper.hasWallpaper {
                     Color(UIColor.systemBackground).ignoresSafeArea()
                 }
                 LCWallpaperBackground()
 
-                let pageCount = pageList.count + (showExtraPage ? 1 : 0)
                 VStack(spacing: 0) {
-                    pullHint
-                    HStack(spacing: 0) {
-                        ForEach(pageList.indices, id: \.self) { index in
-                            pageView(pageList[index], index: index, metrics: metrics, byId: byId)
-                                .frame(width: geo.size.width, height: geo.size.height - 28, alignment: .top)
-                        }
-                        if showExtraPage {
-                            ScrollView { extraPage().padding(.top, 8) }
-                                .frame(width: geo.size.width, height: geo.size.height - 28)
-                        }
-                    }
-                    .frame(width: geo.size.width, alignment: .leading)
-                    .offset(x: -CGFloat(page) * geo.size.width + dragX)
-
-                    pageDots(count: pageCount)
-                        .frame(height: 28)
+                    pagesArea(pageList: pageList, all: all, m: m, width: geo.size.width, height: gridHeight, pageCount: pageCount, byId: byId)
+                        .frame(height: gridHeight)
+                    pill(pageCount: pageCount)
+                        .frame(height: Self.pillZoneHeight)
                 }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-                .clipped()
-                .contentShape(Rectangle())
-                .simultaneousGesture(pagerGesture(width: geo.size.width, pageCount: pageCount, onExtraPage: showExtraPage && page == pageList.count))
                 .environment(\.lcOnWallpaper, wallpaper.hasWallpaper)
-                .opacity(searching ? 0 : 1)
+                .opacity(home.searching ? 0 : 1)
 
-                if searching {
-                    searchView(iconSize: iconSize)
+                // Pull-down: the Home Screen frosts over as you pull, like Spotlight.
+                if pullY > 0 && !home.searching {
+                    Rectangle().fill(.ultraThinMaterial)
+                        .ignoresSafeArea()
+                        .opacity(Double(min(1, pullY / 140)))
+                        .allowsHitTesting(false)
+                }
+
+                if home.searching {
+                    searchScreen(m: m)
                         .transition(.opacity)
                 }
+
+                if home.editing {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Button("Done") { endEditing() }
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(.primary)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Capsule().fill(.regularMaterial))
+                        }
+                        .padding(.horizontal, 16)
+                        .offset(y: -36)
+                        Spacer()
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .onChange(of: pageCount) { count in
+                if page > count - 1 { page = max(0, count - 1) }
             }
         }
-        .onChange(of: pageList.count) { count in
-            let last = count - 1 + (showExtraPage ? 1 : 0)
-            if page > last { page = max(0, last) }
+        .onDisappear {
+            if home.searching { endSearch() }
         }
     }
 
     // MARK: Pages
 
-    private func pageView(_ items: [LCHomeItem], index: Int, metrics m: LCHomeMetrics, byId: [String: LCAppModel]) -> some View {
+    private func pagesArea(pageList: [[LCHomeItem]], all: [LCHomeItem], m: LCHomeMetrics, width: CGFloat, height: CGFloat, pageCount: Int, byId: [String: LCAppModel]) -> some View {
+        let onExtraPage = showExtraPage && page == pageList.count
+        return ZStack(alignment: .topLeading) {
+            // Background layer: in jiggle mode, swipes on empty space change page and a tap ends editing.
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { if home.editing { endEditing() } }
+                .gesture(pagerGesture(width: width, pageCount: pageCount, onExtraPage: onExtraPage),
+                         including: home.editing ? .all : .subviews)
+
+            HStack(spacing: 0) {
+                ForEach(pageList.indices, id: \.self) { index in
+                    pageView(pageList[index], pageIndex: index, m: m, all: all, width: width, pageCount: pageList.count, byId: byId)
+                        .frame(width: width, height: height, alignment: .top)
+                }
+                if showExtraPage {
+                    ScrollView { extraPage().padding(.top, 8) }
+                        .frame(width: width, height: height)
+                }
+            }
+            .frame(width: width, alignment: .leading)
+            .offset(x: -CGFloat(page) * width + dragX, y: pullY * 0.3)
+
+            // The icon being dragged in jiggle mode floats under the finger.
+            if let id = draggingId, let item = all.first(where: { $0.id == id }) {
+                tile(item, iconSize: m.icon, editing: true)
+                    .frame(width: m.icon + 20, height: m.pitch, alignment: .top)
+                    .scaleEffect(1.1)
+                    .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                    .position(x: dragLocation.x - grabOffset.width, y: dragLocation.y - grabOffset.height)
+                    .allowsHitTesting(false)
+            }
+        }
+        .coordinateSpace(name: Self.space)
+        .clipped()
+        .contentShape(Rectangle())
+        .simultaneousGesture(pagerGesture(width: width, pageCount: pageCount, onExtraPage: onExtraPage),
+                             including: home.editing ? .subviews : .all)
+    }
+
+    private func pageView(_ pageItems: [LCHomeItem], pageIndex: Int, m: LCHomeMetrics, all: [LCHomeItem], width: CGFloat, pageCount: Int, byId: [String: LCAppModel]) -> some View {
         VStack(spacing: 0) {
-            // Fixed iOS geometry: icon-wide columns, iOS gaps, one row per pitch.
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(m.icon), spacing: m.gap), count: m.columns), spacing: 0) {
-                ForEach(items) { item in
-                    tile(item, iconSize: m.icon, byId: byId)
+                ForEach(pageItems) { item in
+                    tile(item, iconSize: m.icon, editing: home.editing)
                         .frame(height: m.pitch, alignment: .top)
+                        .opacity(item.id == draggingId ? 0 : 1)
+                        .scaleEffect(item.id == folderTargetId ? 1.15 : 1)
+                        .highPriorityGesture(editDragGesture(item: item, all: all, m: m, width: width, pageCount: pageCount, byId: byId),
+                                             including: home.editing ? .all : .subviews)
                 }
             }
             .padding(.top, m.topPadding)
 
-            if index == 0 && apps.isEmpty {
+            if pageIndex == 0 && apps.isEmpty {
                 Text("lc.appList.installTip".loc)
                     .font(.footnote)
                     .multilineTextAlignment(.center)
@@ -176,7 +252,63 @@ struct LCHomeScreenView<ExtraPage: View>: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
-        .onDrop(of: [UTType.plainText], delegate: LCRootDropDelegate())
+    }
+
+    @ViewBuilder
+    private func tile(_ item: LCHomeItem, iconSize: CGFloat, editing: Bool) -> some View {
+        switch item {
+        case .sideStore:
+            Button { if !editing { onOpenSideStore?() } } label: {
+                LCHomeActionTile(title: "SideStore", iconSize: iconSize, editing: editing) {
+                    Image(uiImage: BuiltInSideStoreAppInfo.shared.iconIsDarkIcon(darkModeIcon))
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open SideStore")
+        case .help:
+            Button { if !editing { onHelp() } } label: {
+                LCHomeActionTile(title: "Help", iconSize: iconSize, editing: editing) {
+                    LCSymbolIcon(systemName: "questionmark")
+                }
+            }
+            .buttonStyle(.plain)
+        case .add:
+            if editing {
+                addTileLabel(iconSize: iconSize, editing: true)
+            } else {
+                Menu {
+                    Button { onInstallFromFile() } label: { Label("lc.appList.installFromIpa".loc, systemImage: "doc.badge.plus") }
+                    Button { onInstallFromURL() } label: { Label("lc.appList.installFromUrl".loc, systemImage: "link.badge.plus") }
+                    Button { onOpenLink() } label: { Label("lc.appList.openLink".loc, systemImage: "link") }
+                } label: {
+                    addTileLabel(iconSize: iconSize, editing: false)
+                }
+                .disabled(isInstalling)
+                .accessibilityLabel("Add App")
+            }
+        case .entry(let entry):
+            switch entry {
+            case .folder(let folder):
+                LCFolderTile(folder: folder, apps: store.visibleApps(in: folder, from: apps), iconSize: iconSize, editing: editing,
+                             onOpen: { withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { openFolderId = folder.id } },
+                             onEditLayout: { startEditing() })
+            case .app(let model, _):
+                LCAppTile(model: model, iconSize: iconSize, editing: editing, onSettings: onSettings, onEditLayout: { startEditing() })
+            }
+        }
+    }
+
+    private func addTileLabel(iconSize: CGFloat, editing: Bool) -> some View {
+        LCHomeActionTile(title: isInstalling ? "Installing…" : "Add App", iconSize: iconSize, editing: editing) {
+            ZStack {
+                LCSymbolIcon(systemName: isInstalling ? nil : "plus")
+                if isInstalling {
+                    ProgressView().progressViewStyle(.circular)
+                }
+            }
+        }
     }
 
     // MARK: Pager
@@ -186,21 +318,22 @@ struct LCHomeScreenView<ExtraPage: View>: View {
     private func pagerGesture(width: CGFloat, pageCount: Int, onExtraPage: Bool) -> some Gesture {
         DragGesture(minimumDistance: 12, coordinateSpace: .local)
             .onChanged { value in
-                guard !searching else { return }
+                guard !home.searching, draggingId == nil else { return }
                 if dragAxis == nil {
                     dragAxis = abs(value.translation.width) > abs(value.translation.height) ? .horizontal : .vertical
+                    if dragAxis == .horizontal { revealDots() }
                 }
                 if dragAxis == .horizontal {
                     var dx = value.translation.width
                     if (page == 0 && dx > 0) || (page >= pageCount - 1 && dx < 0) { dx /= 3 }   // rubber band at the ends
                     dragX = dx
-                } else if !onExtraPage {
+                } else if !onExtraPage && !home.editing {
                     pullY = max(0, value.translation.height)
                 }
             }
             .onEnded { value in
                 defer { dragAxis = nil }
-                guard !searching else { return }
+                guard !home.searching, draggingId == nil else { return }
                 if dragAxis == .horizontal {
                     let predicted = value.predictedEndTranslation.width
                     var target = page
@@ -210,188 +343,344 @@ struct LCHomeScreenView<ExtraPage: View>: View {
                         page = target
                         dragX = 0
                     }
+                    hideDotsSoon()
                 } else {
-                    let pulled = pullY > 60
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { pullY = 0 }
+                    let pulled = pullY > 70
                     if pulled { beginSearch() }
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { pullY = 0 }
                 }
             }
     }
 
-    /// Search field that fades in as you pull down.
-    private var pullHint: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-            Text("Search")
-            Spacer()
-        }
-        .font(.body)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.ultraThinMaterial))
-        .padding(.horizontal)
-        .frame(height: pullY > 0 ? min(pullY * 0.45, 56) : 0, alignment: .bottom)
-        .opacity(Double(min(1, pullY / 60)))
-        .clipped()
-        .accessibilityHidden(true)
-    }
+    // MARK: Search pill / page dots
 
-    private func pageDots(count: Int) -> some View {
-        HStack(spacing: 8) {
-            if count > 1 {
-                ForEach(0..<count, id: \.self) { i in
-                    Circle()
-                        .fill(i == page ? Color.white : Color.white.opacity(0.4))
-                        .frame(width: 7, height: 7)
-                        .onTapGesture { withAnimation(.easeInOut) { page = i } }
-                }
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(Color.black.opacity(wallpaper.hasWallpaper || count < 2 ? 0 : 0.25)))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Page \(page + 1) of \(max(count, 1))")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: if page < count - 1 { page += 1 }
-            case .decrement: if page > 0 { page -= 1 }
-            @unknown default: break
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func tile(_ item: LCHomeItem, iconSize: CGFloat, byId: [String: LCAppModel]) -> some View {
-        switch item {
-        case .sideStore:
-            Button { onOpenSideStore?() } label: {
-                LCHomeActionTile(title: "SideStore", iconSize: iconSize) {
-                    Image(uiImage: BuiltInSideStoreAppInfo.shared.iconIsDarkIcon(darkModeIcon))
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open SideStore")
-        case .help:
-            Button { onHelp() } label: {
-                LCHomeActionTile(title: "Help", iconSize: iconSize) {
-                    LCSymbolIcon(systemName: "questionmark")
-                }
-            }
-            .buttonStyle(.plain)
-        case .add:
-            Menu {
-                Button { onInstallFromFile() } label: { Label("lc.appList.installFromIpa".loc, systemImage: "doc.badge.plus") }
-                Button { onInstallFromURL() } label: { Label("lc.appList.installFromUrl".loc, systemImage: "link.badge.plus") }
-                Button { onOpenLink() } label: { Label("lc.appList.openLink".loc, systemImage: "link") }
-            } label: {
-                LCHomeActionTile(title: isInstalling ? "Installing…" : "Add App", iconSize: iconSize) {
-                    if isInstalling {
-                        ZStack {
-                            LCSymbolIcon(systemName: nil)
-                            ProgressView().progressViewStyle(.circular)
+    private func pill(pageCount: Int) -> some View {
+        let dots = (showDots || home.editing) && pageCount > 1
+        return Button {
+            if !home.editing { beginSearch() }
+        } label: {
+            ZStack {
+                if dots {
+                    HStack(spacing: 9) {
+                        ForEach(0..<pageCount, id: \.self) { i in
+                            Circle()
+                                .fill(Color.white.opacity(i == page ? 0.95 : 0.45))
+                                .frame(width: 7, height: 7)
                         }
-                    } else {
-                        LCSymbolIcon(systemName: "plus")
                     }
+                    .transition(.opacity)
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("Search")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    .transition(.opacity)
                 }
             }
-            .disabled(isInstalling)
-            .accessibilityLabel("Add App")
-        case .entry(let entry):
-            switch entry {
-            case .folder(let folder):
-                LCFolderTile(folder: folder, apps: store.visibleApps(in: folder, from: apps), iconSize: iconSize, editing: false,
-                             onOpen: { withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { openFolderId = folder.id } },
-                             onEditLayout: onEditLayout)
-                    .onDrag { LCDragPayload.provider(folder: folder.id) }
-                    .onDrop(of: [UTType.plainText], delegate: dropDelegate(entry, iconSize: iconSize, byId: byId))
-                    .scaleEffect(hovered == entry.id ? 1.12 : 1)
-            case .app(let model, let appId):
-                LCAppTile(model: model, iconSize: iconSize, editing: false, onSettings: onSettings, onEditLayout: onEditLayout)
-                    .onDrag { LCDragPayload.provider(app: appId) }
-                    .onDrop(of: [UTType.plainText], delegate: dropDelegate(entry, iconSize: iconSize, byId: byId))
-                    .scaleEffect(hovered == entry.id ? 1.12 : 1)
-            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 16)
+            .frame(height: 34)
+            .frame(minWidth: 90)
+            .background(Capsule().fill(.ultraThinMaterial).environment(\.colorScheme, .dark))
+        }
+        .buttonStyle(.plain)
+        .animation(.easeInOut(duration: 0.2), value: dots)
+        .accessibilityLabel(dots ? "Page \(page + 1) of \(pageCount)" : "Search")
+    }
+
+    private func revealDots() {
+        dotsToken += 1
+        withAnimation(.easeInOut(duration: 0.15)) { showDots = true }
+    }
+
+    private func hideDotsSoon() {
+        dotsToken += 1
+        let token = dotsToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            guard token == dotsToken else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { showDots = false }
         }
     }
 
-    private func dropDelegate(_ entry: LCGridEntry, iconSize: CGFloat, byId: [String: LCAppModel]) -> LCGridDropDelegate {
-        LCGridDropDelegate(
-            target: entry,
-            tileSize: CGSize(width: iconSize + 16, height: iconSize + 26),
-            rootAppIdsInOrder: {
-                gridEntries.compactMap { if case .app(_, let id) = $0 { return id } else { return nil } }
-            },
-            onCommitRootOrder: { ids in
-                let mgr = LCAppSortManager.shared
-                mgr.customSortOrder = ids + mgr.customSortOrder.filter { !ids.contains($0) }
-                if mgr.appSortType != .custom { mgr.appSortType = .custom }
-            },
-            appLookup: { byId[$0] },
-            hovered: $hovered)
-    }
-
-    // MARK: Search
+    // MARK: Spotlight-style search
 
     private func beginSearch() {
-        withAnimation(.easeOut(duration: 0.2)) { searching = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { searchFocused = true }
+        guard !home.editing else { return }
+        withAnimation(.easeOut(duration: 0.22)) { home.searching = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { searchFocused = true }
     }
 
     private func endSearch() {
         searchFocused = false
         searchContext.query = ""
-        withAnimation(.easeIn(duration: 0.2)) { searching = false }
+        withAnimation(.easeIn(duration: 0.2)) { home.searching = false }
     }
 
-    private func searchView(iconSize: CGFloat) -> some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search", text: $searchContext.query)
-                        .focused($searchFocused)
-                        .submitLabel(.search)
-                        .disableAutocorrection(true)
-                        .textInputAutocapitalization(.never)
-                    if !searchContext.query.isEmpty {
-                        Button { searchContext.query = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                        }
-                        .accessibilityLabel("Clear search")
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 9)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(UIColor.tertiarySystemFill)))
-
-                Button("lc.common.cancel".loc) { endSearch() }
-            }
-            .padding(.horizontal)
-            .padding(.top, 8)
+    private func searchScreen(m: LCHomeMetrics) -> some View {
+        let query = searchContext.query.trimmingCharacters(in: .whitespaces)
+        let results = searchResults
+        let platterIcon = m.icon * 0.94
+        return ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+                .environment(\.colorScheme, .dark)
+                .ignoresSafeArea()
+            Color.black.opacity(0.12).ignoresSafeArea()
 
             ScrollView {
-                let results = searchResults
-                if results.isEmpty {
-                    Text("No Results").foregroundStyle(.secondary).padding(.top, 40)
-                } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 18) {
-                        ForEach(results, id: \.self) { app in
-                            LCAppTile(model: app, iconSize: iconSize, editing: false,
-                                      onSettings: { m in endSearch(); onSettings(m) },
-                                      onEditLayout: { endSearch(); onEditLayout() })
+                VStack(alignment: .leading, spacing: 10) {
+                    if query.isEmpty {
+                        if !recentApps.isEmpty {
+                            sectionHeader("Suggestions")
+                            platter(recentApps, iconSize: platterIcon)
                         }
+                    } else if results.isEmpty {
+                        Text("No Results")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.7))
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 40)
+                    } else {
+                        sectionHeader("Apps")
+                        platter(results, iconSize: platterIcon)
                     }
-                    .padding(.horizontal, 12)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboardIfAvailable()
+            .contentShape(Rectangle())
+            .onTapGesture {
+                // Tap empty space: hide the keyboard, or close search if there's nothing typed.
+                if query.isEmpty { endSearch() } else { searchFocused = false }
+            }
         }
-        .background(Rectangle().fill(.ultraThinMaterial).ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            searchField
+                .padding(.horizontal, 12)
+                .padding(.bottom, searchFocused ? 8 : 40)
+        }
+        .environment(\.lcOnWallpaper, true)
+        .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundColor(.white.opacity(0.62))
+            .padding(.leading, 4)
+    }
+
+    private func platter(_ list: [LCAppModel], iconSize: CGFloat) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: hSize == .regular ? 6 : 4), spacing: 18) {
+            ForEach(list, id: \.self) { app in
+                LCAppTile(model: app, iconSize: iconSize, editing: false,
+                          onSettings: { model in endSearch(); onSettings(model) },
+                          onEditLayout: { endSearch(); startEditing() })
+                    .simultaneousGesture(TapGesture().onEnded { endSearch() })
+            }
+        }
+        .padding(.vertical, 18)
+        .padding(.horizontal, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Color.white.opacity(0.12))
+        )
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 22, weight: .medium))
+                .foregroundColor(.white.opacity(0.75))
+            ZStack(alignment: .leading) {
+                if searchContext.query.isEmpty {
+                    Text("Search")
+                        .font(.system(size: 24))
+                        .foregroundColor(.white.opacity(0.6))
+                        .allowsHitTesting(false)
+                }
+                TextField("", text: $searchContext.query)
+                    .font(.system(size: 24))
+                    .foregroundColor(.white)
+                    .focused($searchFocused)
+                    .submitLabel(.search)
+                    .disableAutocorrection(true)
+                    .textInputAutocapitalization(.never)
+                    .onSubmit {
+                        if let first = searchResults.first {
+                            endSearch()
+                            LCAppLauncher.launch(first)
+                        }
+                    }
+            }
+            if !searchContext.query.isEmpty {
+                Button { searchContext.query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 18)
+        .frame(height: 58)
+        .background(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Color.white.opacity(0.22))
+        )
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: Jiggle mode
+
+    private func startEditing() {
+        guard !home.editing else { return }
+        if home.searching { endSearch() }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        withAnimation(.easeInOut(duration: 0.2)) { home.editing = true }
+    }
+
+    private func endEditing() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            home.editing = false
+            draggingId = nil
+            workingOrder = nil
+            folderTargetId = nil
+        }
+    }
+
+    /// Centre of slot `index` (global index across pages) relative to the current page.
+    private func slotCenter(_ index: Int, m: LCHomeMetrics) -> CGPoint {
+        let perPage = m.columns * m.rows
+        let local = index - page * perPage
+        let col = ((local % m.columns) + m.columns) % m.columns
+        let row = Int((Double(local) / Double(m.columns)).rounded(.down))
+        return CGPoint(x: m.margin + CGFloat(col) * (m.icon + m.gap) + m.icon / 2,
+                       y: m.topPadding + CGFloat(row) * m.pitch + m.pitch / 2)
+    }
+
+    private func editDragGesture(item: LCHomeItem, all: [LCHomeItem], m: LCHomeMetrics, width: CGFloat, pageCount: Int, byId: [String: LCAppModel]) -> some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .named(Self.space))
+            .onChanged { value in
+                if draggingId == nil {
+                    let order = all.map(\.id)
+                    guard let index = order.firstIndex(of: item.id) else { return }
+                    let center = slotCenter(index, m: m)
+                    grabOffset = CGSize(width: value.startLocation.x - center.x, height: value.startLocation.y - center.y)
+                    workingOrder = order
+                    draggingId = item.id
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
+                dragLocation = value.location
+                dragMoved(to: value.location, m: m, width: width, pageCount: pageCount)
+            }
+            .onEnded { _ in finishDrag(byId: byId) }
+    }
+
+    private func dragMoved(to location: CGPoint, m: LCHomeMetrics, width: CGFloat, pageCount: Int) {
+        guard let draggingId, var order = workingOrder else { return }
+
+        // Hold near the left or right edge to change page.
+        let direction = location.x < 26 ? -1 : (location.x > width - 26 ? 1 : 0)
+        if direction != edgeDirection {
+            edgeDirection = direction
+            edgeToken += 1
+            if direction != 0 { scheduleEdgeFlip(token: edgeToken, pageCount: pageCount, m: m, width: width) }
+        }
+
+        // Which slot is under the dragged icon's centre.
+        let iconPoint = CGPoint(x: location.x - grabOffset.width, y: location.y - grabOffset.height)
+        let perPage = m.columns * m.rows
+        let col = min(m.columns - 1, max(0, Int((iconPoint.x - m.margin + m.gap / 2) / (m.icon + m.gap))))
+        let row = min(m.rows - 1, max(0, Int((iconPoint.y - m.topPadding) / m.pitch)))
+        let target = min(order.count - 1, page * perPage + row * m.columns + col)
+        guard let current = order.firstIndex(of: draggingId), target >= 0 else { return }
+
+        // Over the middle of another icon: get ready to make (or add to) a folder.
+        let slot = slotCenter(target, m: m)
+        let iconCentreY = m.topPadding + CGFloat(row) * m.pitch + m.icon / 2
+        let nearCentre = abs(iconPoint.x - slot.x) < m.icon * 0.3 && abs(iconPoint.y - iconCentreY) < m.icon * 0.3
+        let targetId = order[target]
+        let draggedIsApp = draggingId.hasPrefix("a-")
+        let targetTakesApps = targetId.hasPrefix("a-") || targetId.hasPrefix("f-")
+        if nearCentre && targetId != draggingId && draggedIsApp && targetTakesApps {
+            if hoverId != targetId {
+                hoverId = targetId
+                hoverToken += 1
+                let token = hoverToken
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    guard token == hoverToken, hoverId == targetId, self.draggingId != nil else { return }
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { folderTargetId = targetId }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
+            return
+        }
+
+        hoverId = nil
+        hoverToken += 1
+        if folderTargetId != nil {
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { folderTargetId = nil }
+        }
+        // Everywhere else: the other icons move out of the way.
+        if current != target {
+            order.remove(at: current)
+            order.insert(draggingId, at: min(target, order.count))
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { workingOrder = order }
+        }
+    }
+
+    private func scheduleEdgeFlip(token: Int, pageCount: Int, m: LCHomeMetrics, width: CGFloat) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard token == edgeToken, edgeDirection != 0, draggingId != nil else { return }
+            let pagesWithIcons = max(1, pageCount - (showExtraPage ? 1 : 0))
+            let newPage = page + edgeDirection
+            guard newPage >= 0, newPage < pagesWithIcons else { return }
+            revealDots()
+            withAnimation(.interactiveSpring(response: 0.38, dampingFraction: 0.86)) { page = newPage }
+            hideDotsSoon()
+            dragMoved(to: dragLocation, m: m, width: width, pageCount: pageCount)
+            // Keep flipping while the finger stays at the edge.
+            scheduleEdgeFlip(token: token, pageCount: pageCount, m: m, width: width)
+        }
+    }
+
+    private func finishDrag(byId: [String: LCAppModel]) {
+        guard let dragged = draggingId, var order = workingOrder else { return }
+        edgeDirection = 0
+        edgeToken += 1
+        hoverToken += 1
+
+        if let targetId = folderTargetId, dragged.hasPrefix("a-") {
+            let draggedAppId = String(dragged.dropFirst(2))
+            if targetId.hasPrefix("f-"), let uuid = UUID(uuidString: String(targetId.dropFirst(2))) {
+                withAnimation(.spring()) { store.move(appId: draggedAppId, toFolder: uuid) }
+            } else if targetId.hasPrefix("a-") {
+                let targetAppId = String(targetId.dropFirst(2))
+                let names = [byId[targetAppId], byId[draggedAppId]].compactMap { $0 }
+                var newFolder: LCAppFolder?
+                withAnimation(.spring()) {
+                    newFolder = store.makeFolder(dropping: draggedAppId, onto: targetAppId,
+                                                 suggestedName: LCFolderStore.suggestedName(for: names))
+                }
+                if let newFolder, let index = order.firstIndex(of: targetId) {
+                    // The new folder takes the target app's place, like iOS.
+                    order[index] = "f-" + newFolder.id.uuidString
+                }
+            }
+            order.removeAll { $0 == dragged }
+        }
+
+        home.save(order: order)
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            draggingId = nil
+            workingOrder = nil
+            folderTargetId = nil
+            hoverId = nil
+        }
     }
 }
 
@@ -401,6 +690,7 @@ struct LCHomeScreenView<ExtraPage: View>: View {
 struct LCHomeActionTile<Icon: View>: View {
     let title: String
     let iconSize: CGFloat
+    var editing: Bool = false
     @ViewBuilder let icon: () -> Icon
     @Environment(\.lcOnWallpaper) private var onWallpaper
 
@@ -409,6 +699,7 @@ struct LCHomeActionTile<Icon: View>: View {
             icon()
                 .frame(width: iconSize, height: iconSize)
                 .clipShape(RoundedRectangle(cornerRadius: iconSize * 0.2237, style: .continuous))
+                .modifier(LCWiggle(active: editing))
             Text(title)
                 .font(LCHomeMetrics.labelFont)
                 .lineLimit(1)

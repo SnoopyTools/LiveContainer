@@ -4,7 +4,7 @@
 //
 //  Replaces the tab bar with an iOS 18-style dock: the Sources, Apps, Tweaks and
 //  Settings icons at full Home Screen size, lined up with the Home Screen columns,
-//  on a frosted platter, with no labels. A small dot marks the current tab.
+//  on a frosted platter, with no labels.
 //
 
 import SwiftUI
@@ -20,6 +20,7 @@ struct LCDockView: View {
     @Binding var selection: LCTabIdentifier
     let tabs: [LCDockTab]
     @Environment(\.horizontalSizeClass) private var hSize
+    @ObservedObject private var home = LCHomeLayoutStore.shared
 
     var body: some View {
         let width = UIScreen.main.bounds.width
@@ -35,12 +36,6 @@ struct LCDockView: View {
                     Image(uiImage: tab.icon.image(size: m.icon))
                         .resizable()
                         .frame(width: m.icon, height: m.icon)
-                        .overlay(alignment: .bottom) {
-                            Circle()
-                                .fill(Color.white.opacity(selection == tab.id ? 0.9 : 0))
-                                .frame(width: 5, height: 5)
-                                .offset(y: vPad * 0.6)
-                        }
                 }
                 .buttonStyle(LCDockButtonStyle())
                 .accessibilityLabel(tab.title)
@@ -56,6 +51,10 @@ struct LCDockView: View {
         .frame(maxWidth: .infinity)
         // Sit low like the real dock, partly over the home indicator area.
         .padding(.bottom, -18)
+        // Spotlight-style search covers the dock, like iOS.
+        .opacity(home.searching ? 0 : 1)
+        .allowsHitTesting(!home.searching)
+        .animation(.easeInOut(duration: 0.2), value: home.searching)
     }
 }
 

@@ -177,7 +177,7 @@ struct LCAppTile: View {
             guard !editing else { return }
             LCAppLauncher.launch(model)
         }
-        .contextMenu { menu }
+        .modifier(LCContextMenuIf(enabled: !editing) { menu })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.appInfo.displayName())
         .accessibilityHint(isRunning ? "Running. Double tap to switch to it." : "Double tap to open.")
@@ -289,6 +289,7 @@ struct LCFolderTile: View {
     var body: some View {
         VStack(spacing: 6) {
             LCFolderIconView(folder: folder, apps: apps, size: iconSize)
+                .modifier(LCWiggle(active: editing))
                 .overlay(alignment: .topLeading) {
                     if editing {
                         Button {
@@ -311,16 +312,16 @@ struct LCFolderTile: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { onOpen() }
-        .contextMenu {
+        .modifier(LCContextMenuIf(enabled: !editing) {
             Button { onOpen() } label: { Label("Open Folder", systemImage: "folder") }
             Button {
                 LCFolderPrompt.askName(title: "Rename Folder", initial: folder.name, confirm: "Rename") { store.rename(folderId: folder.id, to: $0) }
             } label: { Label("Rename Folder", systemImage: "pencil") }
-            Button { onEditLayout() } label: { Label("Edit Layout", systemImage: "square.grid.3x3") }
+            Button { onEditLayout() } label: { Label("Edit Home Screen", systemImage: "apps.iphone") }
             Button(role: .destructive) {
                 LCFolderPrompt.confirmDelete(folder: folder) { withAnimation { store.deleteFolder(id: folder.id) } }
             } label: { Label("Delete Folder", systemImage: "trash") }
-        }
+        })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Folder \(folder.name), \(apps.count) apps")
         .accessibilityAddTraits(.isButton)

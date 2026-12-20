@@ -1,6 +1,18 @@
 # Changelog — Enhanced Edition
 
-## Unreleased: iOS 18 Home Screen spacing and a real dock
+## Unreleased: iOS-style search pill, Spotlight search and jiggle editing
+
+### Added
+- **Search pill** between the icons and the dock, like iOS 18. It turns into page dots while you swipe between pages, then back to Search.
+- **Spotlight-style search.** Pull down anywhere on the Home Screen, or tap the pill, to open it. The wallpaper frosts over, Suggestions shows your 4 most recently opened apps, and the large search field sits at the bottom above the keyboard. Results show as app icons, Return opens the first one, and tapping empty space closes it. The dock hides while it's open.
+- **Jiggle editing on the Home Screen itself** (long-press an icon → Edit Home Screen, or Settings → Home Screen → Edit Home Screen). Icons wiggle and drag straight away, and the other icons move out of the way as you go. Hold an app over another app to make a folder, or over a folder to add it. Hold at the left or right edge to move to another page. Tap Done or empty space to finish. Apps, folders, SideStore and Add App can go anywhere, and the order is saved.
+
+### Changed
+- Pulling down no longer pushes or shrinks the icons. The page frosts over instead.
+- The dock no longer shows a dot under the current tab.
+- Choosing a sort order in Settings → Home Screen rearranges the Home Screen by that order.
+
+## iOS 18 Home Screen spacing and a real dock
 
 ### Changed
 - Home Screen spacing now matches iOS 18, measured on an iPhone 15 Pro Max. Icons are 15.9% of the screen width, the gaps between them 7.3%, and the side margins equal the gaps. Each row is 25.4% of the screen width tall. Labels are 12 pt like iOS. Smaller iPhones scale everything down together so 6 rows still fit.
