@@ -134,6 +134,7 @@ struct LCAppTile: View {
     @ObservedObject private var store = LCFolderStore.shared
     @State private var wiggle = false
     @Environment(\.lcOnWallpaper) private var onWallpaper
+    @Environment(\.lcAppDelegate) private var appDelegate
 
     var body: some View {
         VStack(spacing: 6) {
@@ -188,39 +189,76 @@ struct LCAppTile: View {
         return MultitaskManager.isUsing(container: folder)
     }
 
+    /// Same menu, in the same order, as the upstream app banner (LCAppBannerViewController.makeContextMenu),
+    /// plus Move to Folder from the Enhanced Edition and Edit Home Screen.
     @ViewBuilder private var menu: some View {
-        Button { LCAppLauncher.launch(model) } label: { Label("lc.appBanner.run".loc, systemImage: "play.fill") }
-        if #available(iOS 16.0, *) {
-            let mt = model.shouldLaunchInMultitaskMode
-            Button { LCAppLauncher.launch(model, multitask: !mt) } label: {
-                Label(mt ? "Open in Standard Mode" : "lc.appBanner.multitask".loc, systemImage: mt ? "rectangle" : "macwindow.badge.plus")
-            }
-        }
-        if let appId = LCFolderStore.identifier(for: model), !model.appInfo.isHidden {
-            let current = store.folder(containing: appId)
-            Menu {
-                ForEach(store.folders.filter { $0.id != current?.id }) { folder in
-                    Button(folder.name) { withAnimation { store.move(appId: appId, toFolder: folder.id) } }
-                }
-                Button {
-                    LCFolderPrompt.askName(title: "New Folder", initial: LCFolderStore.suggestedName(for: [model]), confirm: "Create") { name in
-                        withAnimation { store.createFolder(named: name, with: [appId]) }
+        if model.uiContainers.count > 1 {
+            Section("Containers") {
+                ForEach(model.uiContainers, id: \.self) { container in
+                    Button {
+                        model.uiSelectedContainer = container
+                    } label: {
+                        if container == model.uiSelectedContainer {
+                            Label(container.name, systemImage: "checkmark")
+                        } else {
+                            Text(container.name)
+                        }
                     }
-                } label: { Label("New Folder…", systemImage: "folder.badge.plus") }
-            } label: { Label("Move to Folder", systemImage: "folder") }
-            if let current {
-                Button { withAnimation { store.removeFromFolder(appId: appId) } } label: {
-                    Label("Remove from \u{201C}\(current.name)\u{201D}", systemImage: "folder.badge.minus")
                 }
             }
         }
-        Button { onEditLayout() } label: { Label("Edit Layout", systemImage: "square.grid.3x3") }
-        Button { onSettings(model) } label: { Label("lc.tabView.settings".loc, systemImage: "gear") }
-        if LCAppUninstaller.canUninstall(model) {
-            Button(role: .destructive) { LCAppUninstaller.uninstall(model) } label: {
-                Label("lc.appBanner.uninstall".loc, systemImage: "trash")
+        Section(model.appInfo.relativeBundlePath ?? "") {
+            if !model.uiIsShared, model.uiSelectedContainer != nil {
+                Button { LCAppActions.openDataFolder(model) } label: {
+                    Label("lc.appBanner.openDataFolder".loc, systemImage: "folder")
+                }
+            }
+            if #available(iOS 16.0, *) {
+                let mt = model.shouldLaunchInMultitaskMode
+                Button { LCAppLauncher.launch(model, multitask: !mt) } label: {
+                    Label(mt ? "lc.appBanner.run".loc : "lc.appBanner.multitask".loc,
+                          systemImage: mt ? "play.fill" : "macwindow.badge.plus")
+                }
+            }
+            Menu {
+                Button { LCAppActions.copyLaunchUrl(model) } label: {
+                    Label("lc.appBanner.copyLaunchUrl".loc, systemImage: "link")
+                }
+                Button { LCAppActions.saveIcon(model, delegate: appDelegate) } label: {
+                    Label("lc.appBanner.saveAppIcon".loc, systemImage: "square.and.arrow.down")
+                }
+                Button { LCAppActions.createAppClip(model, delegate: appDelegate) } label: {
+                    Label("lc.appBanner.createAppClip".loc, systemImage: "appclip")
+                }
+            } label: {
+                Label("lc.appBanner.addToHomeScreen".loc, systemImage: "plus.app")
+            }
+            if let appId = LCFolderStore.identifier(for: model), !model.appInfo.isHidden {
+                let current = store.folder(containing: appId)
+                Menu {
+                    ForEach(store.folders.filter { $0.id != current?.id }) { folder in
+                        Button(folder.name) { withAnimation { store.move(appId: appId, toFolder: folder.id) } }
+                    }
+                    Button {
+                        LCFolderPrompt.askName(title: "New Folder", initial: LCFolderStore.suggestedName(for: [model]), confirm: "Create") { name in
+                            withAnimation { store.createFolder(named: name, with: [appId]) }
+                        }
+                    } label: { Label("New Folder…", systemImage: "folder.badge.plus") }
+                    if let current {
+                        Button { withAnimation { store.removeFromFolder(appId: appId) } } label: {
+                            Label("Remove from \u{201C}\(current.name)\u{201D}", systemImage: "folder.badge.minus")
+                        }
+                    }
+                } label: { Label("Move to Folder", systemImage: "folder") }
+            }
+            Button { onSettings(model) } label: { Label("lc.tabView.settings".loc, systemImage: "gear") }
+            if LCAppUninstaller.canUninstall(model) {
+                Button(role: .destructive) { LCAppUninstaller.uninstall(model) } label: {
+                    Label("lc.appBanner.uninstall".loc, systemImage: "trash")
+                }
             }
         }
+        Button { onEditLayout() } label: { Label("Edit Home Screen", systemImage: "apps.iphone") }
     }
 }
 

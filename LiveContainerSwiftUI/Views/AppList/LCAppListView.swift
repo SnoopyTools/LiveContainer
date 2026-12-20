@@ -511,6 +511,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 Task { await installFromUrl(urlStr: installUrl.absoluteString) }
             }
         }
+        // Enhanced Edition: lets Home Screen and folder icons use the banner's actions.
+        .environment(\.lcAppDelegate, self)
         .modifier { content in
             // Enhanced Edition: the Home Screen has its own pull-down search.
             if isHomeLayout {

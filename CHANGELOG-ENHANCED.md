@@ -1,6 +1,11 @@
 # Changelog — Enhanced Edition
 
-## Unreleased: Home Screen fixes and iOS-style tab icons
+## Unreleased: full long-press menu on Home Screen icons
+
+### Changed
+- Long-pressing an app on the Home Screen or inside a folder now shows the same menu as the list layout, in the same order: Containers (when there's more than one), Open Data Folder, Multitask / Run, Add to Home Screen (Copy Launch URL, Save App Icon, Create App Clip), Move to Folder, Settings and Uninstall. Edit Home Screen sits at the bottom.
+
+## Home Screen fixes and iOS-style tab icons
 
 ### Fixed
 - Pulling down on the Home Screen now brings in the search bar. The old pull-down depended on a scroll bounce that didn't happen.
